@@ -229,3 +229,17 @@ a reason I gave myself; other reasons come from the design research.
 - **Chosen:** check the name of the rule
 - **Why:** a row refused for the wrong reason would hide a missing rule.
 - **Trade-off:** renaming a rule means updating its test.
+
+### 37. Random account numbers (25 December)
+- **Choices:** count upwards; random digits
+- **Chosen:** 11 secure random digits plus a Luhn check digit
+- **Why:** counting upwards would make other customers' numbers easy to guess.
+- **Trade-off:** two numbers could collide, so the service must try again. This is built with
+  opening an account.
+
+### 38. Account numbers never start with 0 (25 December)
+- **Choices:** allow any first digit; start from 1
+- **Chosen:** start from 1
+- **Why:** a customer can never get the settlement number, and no leading zero can be lost
+  when a number is copied into a spreadsheet.
+- **Trade-off:** 10% fewer possible numbers; 90 billion remain.
