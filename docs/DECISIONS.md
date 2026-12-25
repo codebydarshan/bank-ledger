@@ -185,3 +185,47 @@ a reason I gave myself; other reasons come from the design research.
   Small choices follow the recommendation and are logged here.
 - **Why:** pieces get finished without stopping, while the risky choices still get attention.
 - **Trade-off:** small choices are reviewed after they are made, not before.
+
+### 30. Tests use a real PostgreSQL (25 December)
+- **Choices:** H2 in memory; the local database; a temporary PostgreSQL (Testcontainers)
+- **Chosen:** a temporary PostgreSQL 18, set up by the same `01-roles.sql`
+- **Why:** H2 locks differently, so concurrency tests on it would prove little. A temporary
+  database also keeps tests away from local data.
+- **Trade-off:** tests need Docker and take longer to start.
+
+### 31. One test database shared by all test classes (25 December)
+- **Choices:** a new container for each test class; one shared container
+- **Chosen:** one shared container
+- **Why:** starting PostgreSQL for every class would make the build slow.
+- **Trade-off:** tests must not depend on data left behind by other tests.
+
+### 32. GitHub build (25 December)
+- **Choices:** pin actions to a major version or to an exact commit; when to build
+- **Chosen:** official actions at major versions, read-only access, on pushes to `main` and
+  on pull requests
+- **Why:** easy to read, and fixes arrive automatically.
+- **Trade-off:** an exact commit is safer if an action is ever compromised. Review in step 7.
+
+### 33. Short README now (25 December)
+- **Choices:** write it at the end; write the start commands now
+- **Chosen:** start commands now, the full README in step 8
+- **Why:** step 1 is finished only when a fresh copy starts from documented commands.
+- **Trade-off:** it must be kept up to date.
+
+### 34. The database allows only one SYSTEM account (25 December)
+- **Choices:** rely on the code to create only one; have the database enforce it
+- **Chosen:** a unique index that allows one SYSTEM row
+- **Why:** two settlement accounts would split the bank's side of the ledger.
+- **Trade-off:** a second system account, such as one for fees, would need a new migration.
+
+### 35. Settlement account number is `000000000000` (25 December)
+- **Choices:** a normal-looking number; all zeros
+- **Chosen:** all zeros, with a fixed ID
+- **Why:** easy to recognise, and still a valid 12-digit number.
+- **Trade-off:** transfers must refuse it as a destination. Must be tested in step 3.
+
+### 36. Table rules are tested one by one (25 December)
+- **Choices:** check only that a bad row fails; check which rule refused it
+- **Chosen:** check the name of the rule
+- **Why:** a row refused for the wrong reason would hide a missing rule.
+- **Trade-off:** renaming a rule means updating its test.
