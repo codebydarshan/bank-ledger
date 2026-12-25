@@ -11,7 +11,29 @@ spring:
     password: ${LEDGER_APP_PASSWORD}
     hikari:
       maximum-pool-size: 10
+      data-source-properties:
+        # Keeps row values, such as account numbers, out of error messages and logs.
+        logServerErrorDetail: false
   flyway:
     # Only migrations use the user that can change tables.
     user: ledger_owner
     password: ${LEDGER_OWNER_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      # Flyway alone changes the tables.
+      ddl-auto: none
+  jackson:
+    # Refuse anything unexpected in a request instead of guessing.
+    deserialization:
+      fail-on-unknown-properties: true
+      accept-float-as-int: false
+    mapper:
+      allow-coercion-of-scalars: false
+    datatype:
+      enum:
+        fail-on-numbers-for-enums: true
+
+logging:
+  pattern:
+    correlation: "[%X{correlationId:-}] "

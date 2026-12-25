@@ -243,3 +243,63 @@ a reason I gave myself; other reasons come from the design research.
 - **Why:** a customer can never get the settlement number, and no leading zero can be lost
   when a number is copied into a spreadsheet.
 - **Trade-off:** 10% fewer possible numbers; 90 billion remain.
+
+### 39. Test user until real login (25 December)
+- **Choices:** build login first; accept a user name sent by the caller; one fixed test user
+- **Chosen:** one fixed test user, only in local mode. Otherwise requests get 401.
+- **Why:** accounts can be built now, and a forgotten setting never leaves the service open.
+- **Trade-off:** one extra setting at startup. Removed in step 6.
+
+### 40. Local mode listens only on this computer (25 December)
+- **Choices:** listen on all networks; only on `127.0.0.1`
+- **Chosen:** only on `127.0.0.1`
+- **Why:** local mode has no login, so nobody else should reach it.
+- **Trade-off:** it cannot be tried from a phone or another computer.
+
+### 41. Handling a taken account number (25 December)
+- **Choices:** check first, then save; save and let the database refuse
+- **Chosen:** save, and try another number if the `UNIQUE` rule refuses, up to 5 times
+- **Why:** two requests can both see a number as free. Only the database can decide safely.
+- **Trade-off:** each attempt needs its own transaction.
+
+### 42. Accounts can never be updated through JPA (25 December)
+- **Choices:** protect only balance and status; protect the whole account
+- **Chosen:** the whole account, using `@Immutable`
+- **Why:** one rule covers every column, so an old balance can never be written back.
+- **Trade-off:** freezing an account must use plain SQL, which was already the plan.
+
+### 43. Error details (25 December)
+- **Choices:** explain exactly what was wrong in the JSON; give a general message
+- **Chosen:** a general message for broken JSON, plus a code and a correlation ID
+- **Why:** detailed messages can reveal how the program is built.
+- **Trade-off:** callers get less help finding their mistake.
+
+### 44. Codes for errors the design does not list (25 December)
+- **Choices:** leave Spring's own format; use our format
+- **Chosen:** our format, with the standard HTTP name as the code, such as `NOT_FOUND`
+- **Why:** callers can handle every error the same way.
+- **Trade-off:** a few codes beyond the original design.
+
+### 45. Row values stay out of database error messages (25 December)
+- **Choices:** keep PostgreSQL's full messages; hide the values
+- **Chosen:** hide them, with `logServerErrorDetail: false`
+- **Why:** full account numbers must never reach the log.
+- **Trade-off:** some database errors are harder to investigate.
+
+### 46. The owner check is part of the database query (25 December)
+- **Choices:** load the account, then check its owner in Java; ask only for the caller's accounts
+- **Chosen:** ask only for the caller's accounts
+- **Why:** someone else's data is never loaded, and there is no separate check to forget.
+- **Trade-off:** admins need a separate query in step 6.
+
+### 47. Same answer for missing and forbidden accounts (25 December)
+- **Choices:** 403 for someone else's account; 404 for both cases
+- **Chosen:** 404 with identical text
+- **Why:** a different answer would reveal which account IDs exist.
+- **Trade-off:** a caller who mixes up accounts gets a less helpful message.
+
+### 48. Account list order (25 December)
+- **Choices:** no fixed order; oldest first; newest first
+- **Chosen:** oldest first, without pages
+- **Why:** the order never jumps around, and a customer has only a few accounts.
+- **Trade-off:** pages would be needed if someone opened thousands.
