@@ -5,12 +5,16 @@ services:
       POSTGRES_DB: bankledger
       # Read from .env. Startup stops with this message if it is missing.
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env and set a password}
+      # Used once by db/init to create the two application users.
+      LEDGER_OWNER_PASSWORD: ${LEDGER_OWNER_PASSWORD:?set it in .env, see .env.example}
+      LEDGER_APP_PASSWORD: ${LEDGER_APP_PASSWORD:?set it in .env, see .env.example}
     ports:
       # 127.0.0.1 means only this computer can connect.
       - "127.0.0.1:5432:5432"
     volumes:
       # PostgreSQL 18 images use this path, not /var/lib/postgresql/data.
       - postgres-data:/var/lib/postgresql
+      - ./db/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       # -h makes this wait for the real server, not the temporary one used during setup.
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "bankledger"]

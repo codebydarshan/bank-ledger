@@ -1,3 +1,17 @@
 spring:
   application:
     name: bank-ledger
+  config:
+    # Reads the same .env file that Docker Compose uses. Real environment variables win.
+    import: "optional:file:.env[.properties]"
+  datasource:
+    url: jdbc:postgresql://127.0.0.1:5432/bankledger
+    # The service runs with limited rights.
+    username: ledger_app
+    password: ${LEDGER_APP_PASSWORD}
+    hikari:
+      maximum-pool-size: 10
+  flyway:
+    # Only migrations use the user that can change tables.
+    user: ledger_owner
+    password: ${LEDGER_OWNER_PASSWORD}

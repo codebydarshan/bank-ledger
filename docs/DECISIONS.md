@@ -142,7 +142,7 @@ a reason I gave myself; other reasons come from the design research.
 - **Why:** same setup for everyone, no outside access, and data survives a new container.
 - **Trade-off:** needs Docker; the `18` tag moves to newer minor versions on a fresh download.
 
-### 23. Who creates the database users (25 December, not built yet)
+### 23. Who creates the database users (25 December)
 - **Choices:** first-start setup script; Flyway migration; by hand
 - **Chosen:** setup script
 - **In my words:** it is automatic and runs the script.
@@ -153,3 +153,35 @@ a reason I gave myself; other reasons come from the design research.
 - **Chosen:** keep them local; only the decisions log is published
 - **In my words:** the journal and plan do not need to be on GitHub.
 - **Trade-off:** they are not backed up, and readers cannot see the project's progress.
+
+### 25. Setup script written in SQL (25 December)
+- **Choices:** shell script; SQL file
+- **Chosen:** SQL file, `db/init/01-roles.sql`
+- **Why:** Windows line endings can break a shell script inside the Linux container.
+- **Trade-off:** it uses `\getenv`, which works only in PostgreSQL's own `psql` tool.
+
+### 26. Who owns the schema (25 December)
+- **Choices:** a separate `ledger` schema; the standard `public` schema owned by `ledger_owner`
+- **Chosen:** `public`, owned by `ledger_owner`, with default access for other users removed
+- **Why:** simpler SQL, and `ledger_app` still gets only what a migration grants.
+- **Trade-off:** each new table needs its own grant, or the service cannot use it.
+
+### 27. The app reads `.env` directly (25 December)
+- **Choices:** set environment variables by hand; have Spring read `.env`
+- **Chosen:** Spring reads `.env`; real environment variables override it
+- **Why:** each password is kept in one place for both Docker and the app.
+- **Trade-off:** the app must be started from the project folder to find the file.
+
+### 28. Migrations run when the app starts (25 December)
+- **Choices:** run Flyway at startup; run it as a separate step
+- **Chosen:** at startup, logged in as `ledger_owner`
+- **Why:** the structure always matches the code, with no extra command.
+- **Trade-off:** the running app also holds the `ledger_owner` password. The split limits
+  bugs and SQL injection, but not an attacker who can read the app's settings.
+
+### 29. Which decisions need a discussion (25 December)
+- **Choices:** discuss every decision; discuss only the important ones
+- **Chosen:** discuss deleting data, security, new tables or endpoints, and scope changes.
+  Small choices follow the recommendation and are logged here.
+- **Why:** pieces get finished without stopping, while the risky choices still get attention.
+- **Trade-off:** small choices are reviewed after they are made, not before.
