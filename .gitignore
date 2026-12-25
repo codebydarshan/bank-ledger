@@ -1,0 +1,8 @@
+# Build output
+target/
+
+# Secrets stay out of Git
+.env
+
+# VS Code
+.vscode/
