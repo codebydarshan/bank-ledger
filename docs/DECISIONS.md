@@ -1,15 +1,155 @@
 # Decisions
 
-## 1. Database passwords live in an uncommitted `.env` file
+Each entry lists the choices, what was chosen, why, and the trade-off. "In my words" marks
+a reason I gave myself; other reasons come from the design research.
 
-**Date:** 25 December 2026
+## Scope and way of working
 
-**Chosen:** a `.env` file that Git ignores, plus a committed `.env.example` with fake values.
+### 1. Build a ledger instead of using an existing one (24 December)
+- **Choices:** build it; TigerBeetle; Formance Ledger; Apache Fineract
+- **Chosen:** build it
+- **Why:** the goal is to understand locking and balancing, which those tools hide.
+- **Trade-off:** a real company should usually adopt an existing ledger.
 
-**Why:** it keeps important private keys confidential. At the same time, it shows other
-users which keys the `.env` file needs, so they can set their own on their computer.
+### 2. Small scope (24 December)
+- **Choices:** add interest, fees, more currencies, account closing, a UI; or leave them out
+- **Chosen:** CAD only, none of those; reversals are the first extra
+- **Why:** the value is proof of correctness, not the number of features.
+- **Trade-off:** less to show on screen.
 
-**Rejected:**
+### 3. Time limit (24 December)
+- **Choices:** open-ended; 2 weeks at most
+- **Chosen:** 2 weeks. If it runs over, postpone deployment and extra scanning.
+- **Why:** concurrency and idempotency must never be the part that gets cut.
+- **Trade-off:** the release may be smaller.
 
-- Password written in `compose.yaml`: it would be public and stay in the Git history.
-- Docker secrets files: more setup than a local database needs.
+### 4. Public repository, package `com.bankledger` (24 December)
+- **Choices:** private until finished; public from day one
+- **Chosen:** public from day one
+- **Why:** the history shows how the project was built.
+- **Trade-off:** mistakes are visible, and a committed secret is exposed at once.
+
+## Design
+
+### 5. One application with modules (24 December)
+- **Choices:** modular monolith; microservices
+- **Chosen:** modular monolith
+- **Why:** a transfer stays inside one database transaction.
+- **Trade-off:** parts cannot be deployed or scaled separately.
+
+### 6. Java 21, Spring Boot 4.2.1, PostgreSQL 18 (24 December)
+- **Choices:** Java 25; Spring Boot 3.5; MySQL
+- **Chosen:** the versions above, plus the library versions Boot manages
+- **Why:** long-term support, the current Boot line, and commit-time checks that MySQL lacks.
+- **Trade-off:** most tutorials still describe Boot 3.
+
+### 7. Maven (24 December)
+- **Choices:** Maven; Gradle
+- **Chosen:** Maven
+- **Why:** simple, explicit configuration.
+- **Trade-off:** slower than Gradle on large builds.
+
+### 8. Two ways to reach the database (24 December)
+- **Choices:** JPA everywhere; plain SQL everywhere; both
+- **Chosen:** plain SQL to move money, JPA only to open and read accounts
+- **Why:** money needs exact control over statement order and locks.
+- **Trade-off:** two styles to learn.
+
+### 9. Ledger lines plus a stored balance (24 December)
+- **Choices:** balance only; ledger only; both; event sourcing
+- **Chosen:** both, checked by reconciliation
+- **Why:** fast reads, and every balance can be proven.
+- **Trade-off:** the two values could disagree.
+
+### 10. No stored balance for the settlement account (24 December)
+- **Choices:** store it; calculate it from the ledger
+- **Chosen:** calculate it
+- **Why:** storing it makes every deposit and withdrawal wait on one row.
+- **Trade-off:** reading it gets slower as history grows.
+
+### 11. Row locks in a fixed order (24 December)
+- **Choices:** row locks; conditional update; version column; SERIALIZABLE; lock in Java
+- **Chosen:** row locks in a fixed order, with no version column
+- **Why:** easy to explain, clear error reasons, and works with several app copies.
+- **Trade-off:** transfers on one account run one at a time.
+
+### 12. The database enforces key rules (24 December)
+- **Choices:** check in Java only; also check in the database
+- **Chosen:** balanced entries and append-only history are also enforced by the database
+- **Why:** a bug or manual insert must not break the ledger.
+- **Trade-off:** triggers are harder to see and debug.
+
+### 13. Money as whole cents (24 December)
+- **Choices:** floating point; decimal; whole cents
+- **Chosen:** whole cents in a 64-bit integer
+- **Why:** no rounding errors.
+- **Trade-off:** amounts must be converted for display.
+
+### 14. Idempotency keys are kept (24 December)
+- **Choices:** expire after 24 hours; keep them
+- **Chosen:** keep them, including saved rejections
+- **Why:** a very late retry must not pay twice, or suddenly succeed.
+- **Trade-off:** the table keeps growing.
+
+### 15. Error format (24 December)
+- **Choices:** own format; RFC 7807; RFC 9457
+- **Chosen:** RFC 9457
+- **Why:** it is the current standard and replaced RFC 7807.
+- **Trade-off:** none of note.
+
+### 16. Keycloak for login (24 December)
+- **Choices:** Keycloak; hosted provider; own login code
+- **Chosen:** Keycloak; switch to hosted if setup takes over a day
+- **Why:** passwords never touch this service.
+- **Trade-off:** more memory use and setup time.
+
+### 17. Three roles (24 December)
+- **Choices:** any logged-in user may do everything; separate roles
+- **Chosen:** customer transfers, teller deposits and withdraws, admin freezes
+- **Why:** a customer must not be able to create money.
+- **Trade-off:** more test users and permission tests.
+
+### 18. Hosting on one VM (24 December)
+- **Choices:** one VM with Docker Compose; managed database and containers
+- **Chosen:** one VM
+- **Why:** one bill, and every part is visible.
+- **Trade-off:** backups and updates are our job.
+
+## Build
+
+### 19. Maven wrapper, added first (25 December)
+- **Choices:** install Maven; add the wrapper
+- **Chosen:** the wrapper, generated with a temporary Maven container
+- **In my words:** it is convenient for teammates to build with the same version.
+- **Trade-off:** extra files in the repository, and a download on first use.
+
+### 20. Commit email and local files (25 December)
+- **Choices:** normal email or GitHub's private address; ignore rules in `.gitignore` or `.git/info/exclude`
+- **Chosen:** private address; local notes and tool files listed in `.git/info/exclude`
+- **Why:** nothing personal is published.
+- **Trade-off:** the exclude list and those files are not backed up or cloned.
+
+### 21. Database passwords in `.env` (25 December)
+- **Choices:** `.env` plus `.env.example`; password in `compose.yaml`; Docker secrets
+- **Chosen:** `.env` plus `.env.example`
+- **In my words:** it keeps private keys confidential, and shows others which keys they
+  need to set on their own computer.
+- **Trade-off:** each person copies the file once; the password is plain text locally.
+
+### 22. PostgreSQL settings (25 December)
+- **Choices:** installed on Windows or in Docker; port open to the network or to this computer
+- **Chosen:** `postgres:18` in Docker, `127.0.0.1:5432`, a named volume and a health check
+- **Why:** same setup for everyone, no outside access, and data survives a new container.
+- **Trade-off:** needs Docker; the `18` tag moves to newer minor versions on a fresh download.
+
+### 23. Who creates the database users (25 December, not built yet)
+- **Choices:** first-start setup script; Flyway migration; by hand
+- **Chosen:** setup script
+- **In my words:** it is automatic and runs the script.
+- **Trade-off:** it runs only on empty storage, so the database must be reset once.
+
+### 24. Plan and journal stay local (25 December)
+- **Choices:** publish them; keep them on this computer
+- **Chosen:** keep them local; only the decisions log is published
+- **In my words:** the journal and plan do not need to be on GitHub.
+- **Trade-off:** they are not backed up, and readers cannot see the project's progress.
