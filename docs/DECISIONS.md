@@ -303,3 +303,22 @@ a reason I gave myself; other reasons come from the design research.
 - **Chosen:** oldest first, without pages
 - **Why:** the order never jumps around, and a customer has only a few accounts.
 - **Trade-off:** pages would be needed if someone opened thousands.
+
+### 49. The balance rule runs at commit (25 December)
+- **Choices:** check after each line; check once at commit
+- **Chosen:** at commit
+- **Why:** after the first line an entry is always unbalanced, so an earlier check would refuse
+  every entry.
+- **Trade-off:** the error appears only at the end, so code must handle errors from the commit.
+
+### 50. History is protected twice (25 December)
+- **Choices:** permissions only; triggers only; both
+- **Chosen:** both
+- **Why:** permissions stop the service. The triggers also stop mistakes made as `ledger_owner`.
+- **Trade-off:** `ledger_owner` can still remove a trigger, so this is not tamper-proof.
+
+### 51. Ledger tests really save their data (25 December)
+- **Choices:** roll back after each test; commit
+- **Chosen:** commit, using correct deposits only
+- **Why:** the balance rule runs only at commit, so a rolled-back test would never reach it.
+- **Trade-off:** the entries stay in the temporary test database until it is removed.
