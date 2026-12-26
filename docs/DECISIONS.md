@@ -322,3 +322,17 @@ a reason I gave myself; other reasons come from the design research.
 - **Chosen:** commit, using correct deposits only
 - **Why:** the balance rule runs only at commit, so a rolled-back test would never reach it.
 - **Trade-off:** the entries stay in the temporary test database until it is removed.
+
+### 52. Three extra ledger rules (25 December)
+- **Choices:** trust the Java code and find mistakes later by reconciliation; have the database
+  refuse them
+- **Chosen:** the database refuses them: new accounts start at 0, an account appears once per
+  entry, and customer lines need a balance after them of at least 0
+- **Why:** bad data is stopped before it is saved, even if the Java code has a bug.
+- **Trade-off:** more logic in the database, and two more small checks for every line.
+
+### 53. A new migration instead of editing V3 (25 December)
+- **Choices:** edit V3; add V4
+- **Chosen:** add V4
+- **Why:** V3 has already run. Flyway refuses to start if a finished migration is changed.
+- **Trade-off:** the ledger rules are spread over two files.

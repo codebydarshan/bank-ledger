@@ -61,6 +61,13 @@ class AccountsTableTest extends DatabaseTest {
     }
 
     @Test
+    void newAccountCannotStartWithMoney() {
+        assertThat(databaseErrorFrom(() -> insert(
+                "'400000000001', 'CUSTOMER', 'alice', 'CHEQUING', 'CAD', 'ACTIVE', 1")).getMessage())
+                .contains("must start with a balance of 0");
+    }
+
+    @Test
     void accountNumberCannotBeUsedTwice() {
         insert(VALID_CUSTOMER);
 

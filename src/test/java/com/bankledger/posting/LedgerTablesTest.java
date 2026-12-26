@@ -36,12 +36,16 @@ class LedgerTablesTest extends DatabaseTest {
 
     @BeforeEach
     void openCustomerAccount() {
+        openAccount(customer);
+    }
+
+    private void openAccount(UUID id) {
         jdbc.sql("""
                 INSERT INTO accounts
                     (id, account_number, kind, owner_subject, type, currency, status, balance_cents)
                 VALUES (?, ?, 'CUSTOMER', 'ledger-test', 'CHEQUING', 'CAD', 'ACTIVE', 0)
                 """)
-                .params(customer, Long.toString(
+                .params(id, Long.toString(
                         ThreadLocalRandom.current().nextLong(100_000_000_000L, 1_000_000_000_000L)))
                 .update();
     }
@@ -88,10 +92,14 @@ class LedgerTablesTest extends DatabaseTest {
     @Test
     void balancedLinesCannotBeAddedLater() {
         saveDeposit();
+        UUID other = UUID.randomUUID();
+        UUID another = UUID.randomUUID();
+        openAccount(other);
+        openAccount(another);
 
         var error = databaseErrorFrom(() -> transaction.executeWithoutResult(status -> {
-            addLine(SETTLEMENT, "DEBIT", 50);
-            addLine(customer, "CREDIT", 50);
+            addLine(other, "DEBIT", 50);
+            addLine(another, "CREDIT", 50);
         }));
 
         assertThat(error.getSQLState()).isEqualTo(CHECK_VIOLATION);
@@ -151,6 +159,39 @@ class LedgerTablesTest extends DatabaseTest {
         });
     }
 
+    @Test
+    void sameAccountTwiceInOneEntryIsRefused() {
+        assertRefused("ledger_entries_account_once", () -> {
+            addEntry(2);
+            addLine(customer, "DEBIT", 100);
+            addLine(customer, "CREDIT", 100);
+        });
+    }
+
+    @Test
+    void negativeBalanceAfterIsRefused() {
+        assertRefused("ledger_entries_balance_after_not_negative", () -> {
+            addEntry(2);
+            addLine(customer, "DEBIT", 100, -100L);
+        });
+    }
+
+    @Test
+    void customerLineWithoutBalanceAfterIsRefused() {
+        assertRefused("a customer line needs balance_after_cents", () -> {
+            addEntry(2);
+            addLine(customer, "CREDIT", 100, null);
+        });
+    }
+
+    @Test
+    void settlementLineWithBalanceAfterIsRefused() {
+        assertRefused("a settlement line must leave balance_after_cents empty", () -> {
+            addEntry(2);
+            addLine(SETTLEMENT, "DEBIT", 100, 100L);
+        });
+    }
+
     /** A correct $1.00 deposit, including the customer's new balance. */
     private void saveDeposit() {
         transaction.executeWithoutResult(status -> {
@@ -174,11 +215,11 @@ class LedgerTablesTest extends DatabaseTest {
         assertNothingSaved();
     }
 
-    private void assertRefused(String rule, Runnable work) {
+    private void assertRefused(String message, Runnable work) {
         var error = databaseErrorFrom(
                 () -> transaction.executeWithoutResult(status -> work.run()));
 
-        assertThat(error.getMessage()).contains("\"" + rule + "\"");
+        assertThat(error.getMessage()).contains(message);
         assertNothingSaved();
     }
 
@@ -203,6 +244,10 @@ class LedgerTablesTest extends DatabaseTest {
     }
 
     private void addLine(UUID account, String direction, long amountCents) {
+        addLine(account, direction, amountCents, account.equals(SETTLEMENT) ? null : amountCents);
+    }
+
+    private void addLine(UUID account, String direction, long amountCents, Long balanceAfterCents) {
         jdbc.sql("""
                 INSERT INTO ledger_entries
                     (journal_entry_id, account_id, direction, amount_cents, balance_after_cents)
@@ -210,7 +255,7 @@ class LedgerTablesTest extends DatabaseTest {
                 """)
                 .param("entry", entry).param("account", account).param("direction", direction)
                 .param("amount", amountCents)
-                .param("balanceAfter", account.equals(SETTLEMENT) ? null : amountCents)
+                .param("balanceAfter", balanceAfterCents)
                 .update();
     }
 
