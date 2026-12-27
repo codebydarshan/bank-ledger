@@ -22,9 +22,12 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * The only code that changes a balance. MANDATORY means it refuses to run outside a
  * transaction, so the ledger lines and the balance are always saved together.
+ *
+ * <p>Every refusal happens before anything is written. It must not cancel the transaction, because
+ * the caller still has to save that the request was refused.
  */
 @Service
-@Transactional(propagation = Propagation.MANDATORY)
+@Transactional(propagation = Propagation.MANDATORY, noRollbackFor = ApiException.class)
 public class PostingService {
 
     /** The bank's own account, created by migration V2. */

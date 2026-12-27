@@ -8,7 +8,6 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 import java.util.concurrent.Callable;
@@ -16,6 +15,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
@@ -54,7 +54,8 @@ class ConcurrencyTest extends PaymentTest {
     void noDepositIsLost() throws Exception {
         String account = saveAccountOwnedBy(ME);
 
-        List<Integer> replies = sendTogether(THREADS, Collections.nCopies(200, deposit(account)));
+        List<Integer> replies = sendTogether(THREADS,
+                Stream.generate(() -> deposit(account)).limit(200).toList());
 
         assertSoftly(softly -> {
             softly.assertThat(replies).as("replies").containsOnly(201);
@@ -139,6 +140,7 @@ class ConcurrencyTest extends PaymentTest {
     private HttpRequest request(String path, String testUser, String body) {
         var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/v1/" + path))
                 .header("Content-Type", "application/json")
+                .header("Idempotency-Key", newKey())
                 .POST(HttpRequest.BodyPublishers.ofString(body));
         if (testUser != null) {
             request.header("X-Test-User", testUser);

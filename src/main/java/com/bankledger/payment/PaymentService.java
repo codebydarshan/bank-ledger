@@ -2,8 +2,12 @@ package com.bankledger.payment;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 import com.bankledger.account.AccountDirectory;
+import com.bankledger.idempotency.IdempotencyKeys;
+import com.bankledger.idempotency.IdempotencyKeys.SavedReply;
+import com.bankledger.idempotency.IdempotentRequest;
 import com.bankledger.platform.ApiException;
 import com.bankledger.platform.ErrorCode;
 import com.bankledger.posting.LedgerHistory;
@@ -12,35 +16,83 @@ import com.bankledger.posting.Money;
 import com.bankledger.posting.Movement;
 import com.bankledger.posting.PostingService;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import tools.jackson.databind.json.JsonMapper;
 
 /** Each method is one database transaction: everything is saved, or nothing is. */
 @Service
 @Transactional
 class PaymentService {
 
+    private record SavedRefusal(ErrorCode code, String detail) {
+    }
+
     private final AccountDirectory accounts;
     private final PostingService posting;
     private final LedgerHistory history;
+    private final IdempotencyKeys keys;
+    private final JsonMapper json;
 
-    PaymentService(AccountDirectory accounts, PostingService posting, LedgerHistory history) {
+    PaymentService(AccountDirectory accounts, PostingService posting, LedgerHistory history,
+            IdempotencyKeys keys, JsonMapper json) {
         this.accounts = accounts;
         this.posting = posting;
         this.history = history;
+        this.keys = keys;
+        this.json = json;
     }
 
-    Movement deposit(String teller, String accountNumber, Money amount, String description) {
-        return posting.deposit(accountServedBy(teller, accountNumber), amount, description, teller);
+    PaymentReply deposit(IdempotentRequest request, String accountNumber, Money amount, String description) {
+        String teller = request.subject();
+        UUID accountId = accountServedBy(teller, accountNumber);
+        return once(request, () -> posting.deposit(accountId, amount, description, teller));
     }
 
-    Movement withdraw(String teller, String accountNumber, Money amount, String description) {
-        return posting.withdraw(accountServedBy(teller, accountNumber), amount, description, teller);
+    PaymentReply withdraw(IdempotentRequest request, String accountNumber, Money amount, String description) {
+        String teller = request.subject();
+        UUID accountId = accountServedBy(teller, accountNumber);
+        return once(request, () -> posting.withdraw(accountId, amount, description, teller));
     }
 
-    Movement transfer(String customer, UUID sourceId, String destinationNumber, Money amount,
+    PaymentReply transfer(IdempotentRequest request, UUID sourceId, String destinationNumber, Money amount,
             String description) {
-        requireOwner(customer, sourceId);
+        requireOwner(request.subject(), sourceId);
+        return once(request, () -> transferTo(destinationNumber, sourceId, amount, description, request.subject()));
+    }
+
+    /**
+     * Runs the payment only if its key is new, and saves the reply with it. A refusal is saved
+     * too: a late copy of a refused request must not suddenly succeed.
+     */
+    private PaymentReply once(IdempotentRequest request, Supplier<Movement> payment) {
+        var saved = keys.take(request);
+        if (saved.isPresent()) {
+            return replay(saved.get());
+        }
+        try {
+            var movement = MovementResponse.from(payment.get());
+            keys.saveReply(request, HttpStatus.CREATED.value(), json.writeValueAsString(movement), movement.id());
+            return new PaymentReply(movement, null, false);
+        } catch (ApiException e) {
+            keys.saveReply(request, e.code().status().value(),
+                    json.writeValueAsString(new SavedRefusal(e.code(), e.getMessage())), null);
+            return new PaymentReply(null, e, false);
+        }
+    }
+
+    private PaymentReply replay(SavedReply saved) {
+        if (saved.status() == HttpStatus.CREATED.value()) {
+            return new PaymentReply(json.readValue(saved.body(), MovementResponse.class), null, true);
+        }
+        var refusal = json.readValue(saved.body(), SavedRefusal.class);
+        return new PaymentReply(null, new ApiException(refusal.code(), refusal.detail()), true);
+    }
+
+    private Movement transferTo(String destinationNumber, UUID sourceId, Money amount, String description,
+            String customer) {
         UUID destinationId = accounts.findCustomerAccount(destinationNumber)
                 .orElseThrow(PostingService::destinationUnavailable).id();
         if (destinationId.equals(sourceId)) {

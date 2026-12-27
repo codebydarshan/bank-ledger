@@ -4,8 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.UUID;
 
-import com.bankledger.posting.Money;
-
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -167,7 +165,7 @@ class TransferTest extends PaymentTest {
     @Test
     void receiverCanViewTheTransfer() {
         deposit(bobs, 500);
-        UUID id = service.transfer("bob", UUID.fromString(idOf(bobs)), mine, new Money(500), "gift").id();
+        UUID id = transferAs("bob", bobs, mine, 500, "gift");
         view(id, null).expectStatus().isOk().expectBody().jsonPath("$.amountCents").isEqualTo(500);
     }
 
@@ -175,8 +173,8 @@ class TransferTest extends PaymentTest {
     void strangersMissingTransfersAndDepositsAreNotFound() {
         deposit(bobs, 500);
         String carols = saveAccountOwnedBy("carol");
-        UUID others = service.transfer("bob", UUID.fromString(idOf(bobs)), carols, new Money(500), null).id();
-        UUID myDeposit = service.deposit("local-test-teller", mine, new Money(1), null).id();
+        UUID others = transferAs("bob", bobs, carols, 500, null);
+        UUID myDeposit = depositId(mine, 1);
 
         String stranger = refusal(view(others, null), 404);
         assertThat(stranger).contains("TRANSFER_NOT_FOUND");

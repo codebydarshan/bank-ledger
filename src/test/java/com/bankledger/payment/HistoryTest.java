@@ -36,9 +36,9 @@ class HistoryTest extends PaymentTest {
     @Test
     void showsEachKindOfMovementNewestFirst() {
         deposit(mine, 10_000);
-        service.withdraw("local-test-teller", mine, new Money(1000), "cash");
-        UUID sent = service.transfer(ME, UUID.fromString(idOf(mine)), bobs, new Money(4000), "rent").id();
-        service.transfer("bob", UUID.fromString(idOf(bobs)), mine, new Money(500), "refund");
+        service.withdraw(newRequest("local-test-teller"), mine, new Money(1000), "cash");
+        UUID sent = transferAs(ME, mine, bobs, 4000, "rent");
+        transferAs("bob", bobs, mine, 500, "refund");
 
         assertThat(history("")).extracting(e -> e.movementType() + " " + e.direction() + " "
                 + e.amountCents() + " " + e.balanceAfterCents() + " " + e.description())

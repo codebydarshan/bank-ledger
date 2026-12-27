@@ -540,3 +540,38 @@ cent, with no deadlocks in 10,000 transfers.
 - **Why:** the load test proves there are no false alarms, but it also passes without the snapshot.
   Only the second test proves that all checks see the same moment.
 - **Trade-off:** the second test locks a whole table, which is only acceptable in a test database.
+
+### 84. Keys are kept, not deleted after some time (27 December)
+- **Choices:** delete after 24 hours; delete after a long, published time limit; keep
+- **Chosen:** keep, as in the design. The service has no permission to delete them
+- **Why:** nobody can tell when the last copy of a request has arrived. A copy that arrives after
+  its key is deleted would pay twice.
+- **Trade-off:** the table keeps growing. If it gets too big, delete old saved replies first and
+  keep the keys and fingerprints.
+
+### 85. The key is saved in the same transaction as the money (27 December)
+- **Choices:** save the key before or after the payment; save them together
+- **Chosen:** together
+- **Why:** after a crash, either both exist or neither does, so trying again is always safe.
+- **Trade-off:** a copy that arrives meanwhile waits up to 2 seconds, then gets 409.
+
+### 86. Refusals are returned inside the service, not thrown (27 December)
+- **Choices:** throw, which cancels the transaction; return the refusal, then throw outside
+- **Chosen:** return it
+- **Why:** a cancelled transaction would forget the key. A late copy of a refused payment could
+  then succeed.
+- **Trade-off:** the posting code must refuse before it writes anything. If it did not, the
+  database's balance rule would still stop the commit.
+
+### 87. A repeated error gets a new correlation ID (27 December)
+- **Choices:** save the whole error; save only its code and text
+- **Chosen:** only the code and text
+- **Why:** the ID in the reply then matches the log of the request that was just sent.
+- **Trade-off:** a repeated error is not identical to the first in that one field.
+
+### 88. Refusals that use up a key, and those that do not (27 December)
+- **Choices:** save every error; save only decisions about the payment itself
+- **Chosen:** save 422 refusals: not enough money, frozen, unavailable destination, same account
+- **Why:** after a typing mistake (400), a wrong account (403 or 404) or a busy moment (409 or
+  503), the caller should be able to correct it or try again with the same key.
+- **Trade-off:** callers need a new key after a 422, even once the problem is solved.

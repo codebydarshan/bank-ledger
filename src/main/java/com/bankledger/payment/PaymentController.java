@@ -1,15 +1,17 @@
 package com.bankledger.payment;
 
 import java.net.URI;
-import java.time.Instant;
 import java.util.UUID;
+import java.util.function.Supplier;
 
+import com.bankledger.idempotency.IdempotentRequest;
 import com.bankledger.platform.ApiException;
 import com.bankledger.platform.CurrentUser;
 import com.bankledger.platform.ErrorCode;
 import com.bankledger.platform.Role;
 import com.bankledger.posting.Money;
-import com.bankledger.posting.Movement;
+
+import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -17,6 +19,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -25,6 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1")
 class PaymentController {
 
+    private static final String KEY = "Idempotency-Key";
     private static final long MAX_AMOUNT_CENTS = 100_000_000;
     private static final int MAX_DESCRIPTION_LENGTH = 140;
 
@@ -33,15 +37,6 @@ class PaymentController {
 
     record TransferRequest(UUID sourceAccountId, String destinationAccountNumber, Long amountCents,
             String description) {
-    }
-
-    record MovementResponse(UUID id, Movement.Type type, long amountCents, String currency,
-            String description, Instant createdAt) {
-
-        static MovementResponse from(Movement movement) {
-            return new MovementResponse(movement.id(), movement.type(), movement.amount().cents(),
-                    "CAD", movement.description(), movement.createdAt());
-        }
     }
 
     private final PaymentService service;
@@ -56,26 +51,31 @@ class PaymentController {
 
     @PostMapping("/deposits")
     @ResponseStatus(HttpStatus.CREATED)
-    MovementResponse deposit(@RequestBody CashRequest request) {
+    MovementResponse deposit(@RequestHeader(name = KEY, required = false) String key,
+            @RequestBody CashRequest request, HttpServletResponse response) {
         String teller = currentUser.requireRole(Role.TELLER);
         String number = validNumber("accountNumber", request.accountNumber());
         Money amount = validAmount(request.amountCents());
         String description = validDescription(request.description());
-        return MovementResponse.from(retry.run(() -> service.deposit(teller, number, amount, description)));
+        var once = IdempotentRequest.of(teller, key, "deposit", number, amount.cents(), description);
+        return send(response, () -> service.deposit(once, number, amount, description));
     }
 
     @PostMapping("/withdrawals")
     @ResponseStatus(HttpStatus.CREATED)
-    MovementResponse withdraw(@RequestBody CashRequest request) {
+    MovementResponse withdraw(@RequestHeader(name = KEY, required = false) String key,
+            @RequestBody CashRequest request, HttpServletResponse response) {
         String teller = currentUser.requireRole(Role.TELLER);
         String number = validNumber("accountNumber", request.accountNumber());
         Money amount = validAmount(request.amountCents());
         String description = validDescription(request.description());
-        return MovementResponse.from(retry.run(() -> service.withdraw(teller, number, amount, description)));
+        var once = IdempotentRequest.of(teller, key, "withdrawal", number, amount.cents(), description);
+        return send(response, () -> service.withdraw(once, number, amount, description));
     }
 
     @PostMapping("/transfers")
-    ResponseEntity<MovementResponse> transfer(@RequestBody TransferRequest request) {
+    ResponseEntity<MovementResponse> transfer(@RequestHeader(name = KEY, required = false) String key,
+            @RequestBody TransferRequest request, HttpServletResponse response) {
         String customer = currentUser.requireRole(Role.CUSTOMER);
         if (request.sourceAccountId() == null) {
             throw invalid("sourceAccountId is required.");
@@ -83,10 +83,21 @@ class PaymentController {
         String destination = validNumber("destinationAccountNumber", request.destinationAccountNumber());
         Money amount = validAmount(request.amountCents());
         String description = validDescription(request.description());
-        Movement movement = retry.run(() -> service.transfer(
-                customer, request.sourceAccountId(), destination, amount, description));
+        UUID source = request.sourceAccountId();
+        var once = IdempotentRequest.of(customer, key, "transfer", source, destination, amount.cents(), description);
+        MovementResponse movement = send(response,
+                () -> service.transfer(once, source, destination, amount, description));
         return ResponseEntity.created(URI.create("/api/v1/transfers/" + movement.id()))
-                .body(MovementResponse.from(movement));
+                .body(movement);
+    }
+
+    /** Also marks a repeated reply, whether it is a movement or an error. */
+    private MovementResponse send(HttpServletResponse response, Supplier<PaymentReply> payment) {
+        PaymentReply reply = retry.run(payment);
+        if (reply.replayed()) {
+            response.setHeader("Idempotent-Replayed", "true");
+        }
+        return reply.movementOrThrow();
     }
 
     @GetMapping("/transfers/{id}")

@@ -4,6 +4,7 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 import com.bankledger.DatabaseTest;
+import com.bankledger.idempotency.IdempotentRequest;
 import com.bankledger.posting.Money;
 
 import org.junit.jupiter.api.AfterEach;
@@ -40,8 +41,16 @@ abstract class PaymentTest extends DatabaseTest {
                 .expectBody().jsonPath("$.balanced").isEqualTo(true);
     }
 
+    /** Each call uses a new key, so it counts as a new payment. */
     RestTestClient.ResponseSpec post(String path, String testUser, String body) {
+        return post(path, testUser, newKey(), body);
+    }
+
+    RestTestClient.ResponseSpec post(String path, String testUser, String key, String body) {
         var request = client.post().uri("/api/v1/" + path).contentType(MediaType.APPLICATION_JSON);
+        if (key != null) {
+            request.header("Idempotency-Key", key);
+        }
         if (testUser != null) {
             request.header("X-Test-User", testUser);
         }
@@ -93,7 +102,26 @@ abstract class PaymentTest extends DatabaseTest {
     }
 
     void deposit(String number, long cents) {
-        service.deposit("local-test-teller", number, new Money(cents), null);
+        depositId(number, cents);
+    }
+
+    UUID depositId(String number, long cents) {
+        return service.deposit(newRequest("local-test-teller"), number, new Money(cents), null)
+                .movementOrThrow().id();
+    }
+
+    /** Sends as any customer, not only the test user. */
+    UUID transferAs(String customer, String from, String to, long cents, String description) {
+        return service.transfer(newRequest(customer), UUID.fromString(idOf(from)), to, new Money(cents), description)
+                .movementOrThrow().id();
+    }
+
+    static String newKey() {
+        return UUID.randomUUID().toString();
+    }
+
+    static IdempotentRequest newRequest(String subject) {
+        return IdempotentRequest.of(subject, newKey(), "test");
     }
 
     /** The whole error, without the correlation ID and address, which always differ. */

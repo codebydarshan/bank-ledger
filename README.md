@@ -6,8 +6,8 @@ retries and crashes. Built with Java 21, Spring Boot and PostgreSQL.
 This is a learning project. A real company should usually adopt an existing ledger.
 
 **Status:** in progress. You can open and read accounts, deposit, withdraw, transfer, view an
-account's history and check that the whole ledger adds up. Simultaneous requests are
-safe. Real login is not built yet, and sending the same request twice still moves money twice.
+account's history and check that the whole ledger adds up. Simultaneous and
+repeated requests are safe. Real login is not built yet.
 
 ## Run it
 
@@ -49,16 +49,19 @@ You need Java 21 and Docker. Run these from the project folder.
    Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/v1/accounts -ContentType 'application/json' -Body '{"type":"CHEQUING"}'
    ```
 
-6. Deposit $50.00 as a teller, using the account number from step 5. Amounts are in cents:
+6. Deposit $50.00 as a teller, using the account number from step 5. Amounts are in cents.
+   Every payment needs an `Idempotency-Key`: 16 to 64 letters, digits or hyphens. Use a new one
+   for each payment. If you repeat a request with the same key, you get the first reply again and
+   no more money moves:
 
    ```
-   curl -H "X-Test-User: teller" -H "Content-Type: application/json" -d '{"accountNumber":"PASTE_NUMBER","amountCents":5000}' http://localhost:8080/api/v1/deposits
+   curl -H "X-Test-User: teller" -H "Idempotency-Key: my-first-deposit-1" -H "Content-Type: application/json" -d '{"accountNumber":"PASTE_NUMBER","amountCents":5000}' http://localhost:8080/api/v1/deposits
    ```
 
    In Windows PowerShell:
 
    ```
-   Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/v1/deposits -Headers @{'X-Test-User'='teller'} -ContentType 'application/json' -Body '{"accountNumber":"PASTE_NUMBER","amountCents":5000}'
+   Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/v1/deposits -Headers @{'X-Test-User'='teller'; 'Idempotency-Key'=(New-Guid).Guid} -ContentType 'application/json' -Body '{"accountNumber":"PASTE_NUMBER","amountCents":5000}'
    ```
 
    Use `/withdrawals` in the same way to take money out.
@@ -67,13 +70,13 @@ You need Java 21 and Docker. Run these from the project folder.
    and the `accountNumber` of the second:
 
    ```
-   curl -H "Content-Type: application/json" -d '{"sourceAccountId":"PASTE_ID","destinationAccountNumber":"PASTE_NUMBER","amountCents":2000}' http://localhost:8080/api/v1/transfers
+   curl -H "Idempotency-Key: my-first-transfer-1" -H "Content-Type: application/json" -d '{"sourceAccountId":"PASTE_ID","destinationAccountNumber":"PASTE_NUMBER","amountCents":2000}' http://localhost:8080/api/v1/transfers
    ```
 
    In Windows PowerShell:
 
    ```
-   Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/v1/transfers -ContentType 'application/json' -Body '{"sourceAccountId":"PASTE_ID","destinationAccountNumber":"PASTE_NUMBER","amountCents":2000}'
+   Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/v1/transfers -Headers @{'Idempotency-Key'=(New-Guid).Guid} -ContentType 'application/json' -Body '{"sourceAccountId":"PASTE_ID","destinationAccountNumber":"PASTE_NUMBER","amountCents":2000}'
    ```
 
    The reply contains the transfer's `id`. View it again at `/api/v1/transfers/ID`.
