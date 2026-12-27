@@ -4,12 +4,15 @@ import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
 
+import com.bankledger.audit.AuditLog;
 import com.bankledger.platform.ApiException;
 import com.bankledger.platform.ErrorCode;
+import com.bankledger.platform.Role;
 
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 class AccountService {
@@ -19,11 +22,16 @@ class AccountService {
     private final AccountRepository accounts;
     private final AccountNumberGenerator numbers;
     private final Clock clock;
+    private final AuditLog audit;
+    private final TransactionTemplate transaction;
 
-    AccountService(AccountRepository accounts, AccountNumberGenerator numbers, Clock clock) {
+    AccountService(AccountRepository accounts, AccountNumberGenerator numbers, Clock clock,
+            AuditLog audit, TransactionTemplate transaction) {
         this.accounts = accounts;
         this.numbers = numbers;
         this.clock = clock;
+        this.audit = audit;
+        this.transaction = transaction;
     }
 
     /**
@@ -33,8 +41,7 @@ class AccountService {
     Account open(String ownerSubject, AccountType type) {
         for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
             try {
-                return accounts.saveAndFlush(
-                        new Account(numbers.generate(), ownerSubject, type, clock.instant()));
+                return transaction.execute(status -> save(ownerSubject, type));
             } catch (DataIntegrityViolationException e) {
                 if (!isNumberTaken(e)) {
                     throw e;
@@ -42,6 +49,14 @@ class AccountService {
             }
         }
         throw new IllegalStateException("No free account number after " + MAX_ATTEMPTS + " attempts");
+    }
+
+    private Account save(String ownerSubject, AccountType type) {
+        Account account = accounts.saveAndFlush(
+                new Account(numbers.generate(), ownerSubject, type, clock.instant()));
+        audit.success(ownerSubject, Role.CUSTOMER, AuditLog.Action.ACCOUNT_OPENED,
+                AuditLog.Target.ACCOUNT, account.id());
+        return account;
     }
 
     List<Account> listOwnedBy(String ownerSubject) {

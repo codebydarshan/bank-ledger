@@ -7,12 +7,14 @@ import java.time.Clock;
 import java.util.UUID;
 
 import com.bankledger.DatabaseTest;
+import com.bankledger.audit.AuditLog;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.client.RestTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class AccountServiceTest extends DatabaseTest {
 
@@ -22,6 +24,10 @@ class AccountServiceTest extends DatabaseTest {
     private AccountNumberGenerator realNumbers;
     @Autowired
     private Clock clock;
+    @Autowired
+    private AuditLog audit;
+    @Autowired
+    private TransactionTemplate transaction;
     @Value("${local.server.port}")
     private int port;
 
@@ -74,6 +80,6 @@ class AccountServiceTest extends DatabaseTest {
             String generate() {
                 return numbers[next++];
             }
-        }, clock);
+        }, clock, audit, transaction);
     }
 }

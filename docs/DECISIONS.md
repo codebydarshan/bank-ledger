@@ -575,3 +575,35 @@ cent, with no deadlocks in 10,000 transfers.
 - **Why:** after a typing mistake (400), a wrong account (403 or 404) or a busy moment (409 or
   503), the caller should be able to correct it or try again with the same key.
 - **Trade-off:** callers need a new key after a 422, even once the problem is solved.
+
+### 89. The audit record is saved with the action (27 December)
+- **Choices:** write it to a log file; save it afterwards; save it in the same transaction
+- **Chosen:** the same transaction
+- **Why:** nothing can happen without a record, and no record can describe something that was
+  cancelled.
+- **Trade-off:** if the audit table fails, payments stop too.
+
+### 90. What the audit log records (27 December)
+- **Choices:** every request; only successful actions; actions and refused payments
+- **Chosen:** opened accounts, payments made, and payments refused with 422
+- **Why:** these are decisions about money. The design does not save typing mistakes, wrong
+  accounts (404) or a busy service.
+- **Trade-off:** someone trying other people's accounts leaves no audit record.
+
+### 91. A repeated request is recorded once (27 December)
+- **Choices:** record every copy; only the first
+- **Chosen:** only the first
+- **Why:** a copy does nothing, so two records would look like two payments.
+- **Trade-off:** the log does not show how often a request was repeated.
+
+### 92. A refused payment points to the account, not to a payment (27 December)
+- **Choices:** leave the target empty; use the account
+- **Chosen:** the account being charged or served
+- **Why:** no payment exists to point to. For a transfer this is the sender's account.
+- **Trade-off:** the destination that was asked for is not in the record.
+
+### 93. Audit records are never changed or removed (27 December)
+- **Choices:** allow clean-up; the same protection as the ledger
+- **Chosen:** the same: no permission for the service, and a trigger that also stops the owner
+- **Why:** a record that can be edited proves nothing.
+- **Trade-off:** the table keeps growing, and user IDs in it stay. Real banks set a time limit.

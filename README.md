@@ -97,6 +97,12 @@ You need Java 21 and Docker. Run these from the project folder.
    Invoke-RestMethod http://localhost:8080/api/v1/admin/reconciliation -Headers @{'X-Test-User'='admin'}
    ```
 
+10. See who did what. The audit log has no web address yet, so read it from the database:
+
+    ```
+    docker compose exec postgres psql -U ledger_app -d bankledger -c "SELECT created_at, actor_subject, action, outcome, reason_code FROM audit_log ORDER BY id DESC LIMIT 10"
+    ```
+
 Set the passwords before the first start. PostgreSQL reads them only when it creates its
 storage, so changing `.env` later does not change them.
 

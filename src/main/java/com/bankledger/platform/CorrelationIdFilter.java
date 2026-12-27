@@ -19,23 +19,17 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @Order(Ordered.HIGHEST_PRECEDENCE)
 class CorrelationIdFilter extends OncePerRequestFilter {
 
-    private static final String KEY = "correlationId";
-
-    static String current() {
-        return MDC.get(KEY);
-    }
-
     @Override
     protected void doFilterInternal(
             HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         String id = UUID.randomUUID().toString();
-        MDC.put(KEY, id);
+        MDC.put(CorrelationId.KEY, id);
         response.setHeader("X-Correlation-Id", id);
         try {
             chain.doFilter(request, response);
         } finally {
-            MDC.remove(KEY);
+            MDC.remove(CorrelationId.KEY);
         }
     }
 }

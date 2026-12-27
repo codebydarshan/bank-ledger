@@ -5,11 +5,15 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 import com.bankledger.account.AccountDirectory;
+import com.bankledger.audit.AuditLog;
+import com.bankledger.audit.AuditLog.Action;
+import com.bankledger.audit.AuditLog.Target;
 import com.bankledger.idempotency.IdempotencyKeys;
 import com.bankledger.idempotency.IdempotencyKeys.SavedReply;
 import com.bankledger.idempotency.IdempotentRequest;
 import com.bankledger.platform.ApiException;
 import com.bankledger.platform.ErrorCode;
+import com.bankledger.platform.Role;
 import com.bankledger.posting.LedgerHistory;
 import com.bankledger.posting.LedgerLine;
 import com.bankledger.posting.Money;
@@ -27,6 +31,23 @@ import tools.jackson.databind.json.JsonMapper;
 @Transactional
 class PaymentService {
 
+    /** How each kind of payment appears in the audit log. */
+    private enum Operation {
+        DEPOSIT(Role.TELLER, Action.DEPOSIT_POSTED, Action.DEPOSIT_REJECTED),
+        WITHDRAWAL(Role.TELLER, Action.WITHDRAWAL_POSTED, Action.WITHDRAWAL_REJECTED),
+        TRANSFER(Role.CUSTOMER, Action.TRANSFER_POSTED, Action.TRANSFER_REJECTED);
+
+        private final Role role;
+        private final Action posted;
+        private final Action rejected;
+
+        Operation(Role role, Action posted, Action rejected) {
+            this.role = role;
+            this.posted = posted;
+            this.rejected = rejected;
+        }
+    }
+
     private record SavedRefusal(ErrorCode code, String detail) {
     }
 
@@ -34,40 +55,44 @@ class PaymentService {
     private final PostingService posting;
     private final LedgerHistory history;
     private final IdempotencyKeys keys;
+    private final AuditLog audit;
     private final JsonMapper json;
 
     PaymentService(AccountDirectory accounts, PostingService posting, LedgerHistory history,
-            IdempotencyKeys keys, JsonMapper json) {
+            IdempotencyKeys keys, AuditLog audit, JsonMapper json) {
         this.accounts = accounts;
         this.posting = posting;
         this.history = history;
         this.keys = keys;
+        this.audit = audit;
         this.json = json;
     }
 
     PaymentReply deposit(IdempotentRequest request, String accountNumber, Money amount, String description) {
         String teller = request.subject();
         UUID accountId = accountServedBy(teller, accountNumber);
-        return once(request, () -> posting.deposit(accountId, amount, description, teller));
+        return once(Operation.DEPOSIT, request, accountId, () -> posting.deposit(accountId, amount, description, teller));
     }
 
     PaymentReply withdraw(IdempotentRequest request, String accountNumber, Money amount, String description) {
         String teller = request.subject();
         UUID accountId = accountServedBy(teller, accountNumber);
-        return once(request, () -> posting.withdraw(accountId, amount, description, teller));
+        return once(Operation.WITHDRAWAL, request, accountId, () -> posting.withdraw(accountId, amount, description, teller));
     }
 
     PaymentReply transfer(IdempotentRequest request, UUID sourceId, String destinationNumber, Money amount,
             String description) {
         requireOwner(request.subject(), sourceId);
-        return once(request, () -> transferTo(destinationNumber, sourceId, amount, description, request.subject()));
+        return once(Operation.TRANSFER, request, sourceId,
+                () -> transferTo(destinationNumber, sourceId, amount, description, request.subject()));
     }
 
     /**
-     * Runs the payment only if its key is new, and saves the reply with it. A refusal is saved
-     * too: a late copy of a refused request must not suddenly succeed.
+     * Runs the payment only if its key is new, and saves the reply and an audit record with it. A
+     * refusal is saved too: a late copy of a refused request must not suddenly succeed.
      */
-    private PaymentReply once(IdempotentRequest request, Supplier<Movement> payment) {
+    private PaymentReply once(Operation operation, IdempotentRequest request, UUID accountId,
+            Supplier<Movement> payment) {
         var saved = keys.take(request);
         if (saved.isPresent()) {
             return replay(saved.get());
@@ -75,10 +100,13 @@ class PaymentService {
         try {
             var movement = MovementResponse.from(payment.get());
             keys.saveReply(request, HttpStatus.CREATED.value(), json.writeValueAsString(movement), movement.id());
+            audit.success(request.subject(), operation.role, operation.posted, Target.MOVEMENT, movement.id());
             return new PaymentReply(movement, null, false);
         } catch (ApiException e) {
             keys.saveReply(request, e.code().status().value(),
                     json.writeValueAsString(new SavedRefusal(e.code(), e.getMessage())), null);
+            audit.rejected(request.subject(), operation.role, operation.rejected, Target.ACCOUNT, accountId,
+                    e.code());
             return new PaymentReply(null, e, false);
         }
     }

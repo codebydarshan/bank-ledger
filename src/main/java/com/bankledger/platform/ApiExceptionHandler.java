@@ -64,7 +64,7 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         problem.setTitle(title);
         problem.setDetail(detail != null ? detail : title);
         problem.setProperty("code", code);
-        problem.setProperty("correlationId", CorrelationIdFilter.current());
+        problem.setProperty("correlationId", CorrelationId.current());
         return problem;
     }
 }

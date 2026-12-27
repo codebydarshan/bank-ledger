@@ -4,8 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
 import java.sql.SQLException;
+import java.util.UUID;
 
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.junit.jupiter.api.BeforeEach;
+import org.slf4j.MDC;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.core.NestedExceptionUtils;
@@ -49,6 +52,12 @@ public abstract class DatabaseTest {
         registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
         registry.add("LEDGER_OWNER_PASSWORD", () -> OWNER_PASSWORD);
         registry.add("LEDGER_APP_PASSWORD", () -> APP_PASSWORD);
+    }
+
+    /** Tests that call a service directly need the ID that a real request gets from the filter. */
+    @BeforeEach
+    void setCorrelationId() {
+        MDC.put("correlationId", UUID.randomUUID().toString());
     }
 
     /** Connects as ledger_owner, to check things the service itself may not see. */
