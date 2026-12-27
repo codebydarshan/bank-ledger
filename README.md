@@ -6,8 +6,8 @@ retries and crashes. Built with Java 21, Spring Boot and PostgreSQL.
 This is a learning project. A real company should usually adopt an existing ledger.
 
 **Status:** in progress. You can open and read accounts, deposit, withdraw, transfer, view an
-account's history and check that the whole ledger adds up. Real login is not built yet, and
-simultaneous requests on one account are not safe yet.
+account's history and check that the whole ledger adds up. Simultaneous requests are
+safe. Real login is not built yet, and sending the same request twice still moves money twice.
 
 ## Run it
 

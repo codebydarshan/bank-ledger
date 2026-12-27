@@ -14,6 +14,8 @@ spring:
       data-source-properties:
         # Keeps row values, such as account numbers, out of error messages and logs.
         logServerErrorDetail: false
+        # Give up after waiting 2 seconds for a row that another request has locked.
+        options: "-c lock_timeout=2000"
   flyway:
     # Only migrations use the user that can change tables.
     user: ledger_owner

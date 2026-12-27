@@ -2,8 +2,11 @@ package com.bankledger.reconciliation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Duration;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 
 import com.bankledger.DatabaseTest;
 import com.bankledger.reconciliation.ReconciliationService.Report;
@@ -15,6 +18,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -111,6 +115,40 @@ class ReconciliationTest extends DatabaseTest {
             line(lastEntry, customer, "CREDIT", 100, 150L);
             setBalance(100);
         });
+    }
+
+    /**
+     * Locks the accounts table, so the report stops after its first check. Then a balance is
+     * damaged. The report must still describe the moment it started, when all was well.
+     */
+    @Test
+    void allChecksSeeTheMomentTheReportStarted() throws Exception {
+        openAccount();
+        var dataSource = ownerDataSource();
+        var owner = JdbcClient.create(dataSource);
+        try {
+            var running = new TransactionTemplate(new JdbcTransactionManager(dataSource)).execute(status -> {
+                owner.sql("LOCK TABLE accounts IN ACCESS EXCLUSIVE MODE").update();
+                var report = CompletableFuture.supplyAsync(service::check);
+                waitUntilBlocked(owner);
+                owner.sql("UPDATE accounts SET balance_cents = 500 WHERE id = ?").param(customer).update();
+                return report;
+            });
+
+            assertThat(running.get(10, TimeUnit.SECONDS).balanced()).isTrue();
+            assertThat(service.check().wrongBalances()).as("a new report sees the damage").isEqualTo(1);
+        } finally {
+            setBalance(0);
+        }
+    }
+
+    private static void waitUntilBlocked(JdbcClient owner) {
+        long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        while (!owner.sql("SELECT EXISTS (SELECT 1 FROM pg_locks WHERE NOT granted)")
+                .query(Boolean.class).single()) {
+            assertThat(System.nanoTime()).as("the report should be waiting").isLessThan(deadline);
+            Thread.onSpinWait();
+        }
     }
 
     @Test

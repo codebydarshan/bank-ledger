@@ -25,7 +25,11 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler
     ResponseEntity<ProblemDetail> refused(ApiException e) {
         ErrorCode code = e.code();
-        return ResponseEntity.status(code.status())
+        HttpHeaders headers = new HttpHeaders();
+        if (code == ErrorCode.BUSY) {
+            headers.set(HttpHeaders.RETRY_AFTER, "1");
+        }
+        return ResponseEntity.status(code.status()).headers(headers)
                 .body(problem(code.status(), code.name(), code.title(), e.getMessage()));
     }
 

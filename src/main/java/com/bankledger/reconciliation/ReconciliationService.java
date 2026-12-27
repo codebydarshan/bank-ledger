@@ -30,8 +30,8 @@ class ReconciliationService {
     }
 
     /**
-     * REPEATABLE READ makes all four checks see the same moment. Otherwise a payment saved
-     * between two checks could look like an error.
+     * REPEATABLE READ makes all four checks see the same moment, so the report describes one
+     * state of the ledger. Reading takes no row locks, so payments continue meanwhile.
      */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     Report check() {

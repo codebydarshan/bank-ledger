@@ -45,10 +45,12 @@ class PaymentController {
     }
 
     private final PaymentService service;
+    private final DeadlockRetry retry;
     private final CurrentUser currentUser;
 
-    PaymentController(PaymentService service, CurrentUser currentUser) {
+    PaymentController(PaymentService service, DeadlockRetry retry, CurrentUser currentUser) {
         this.service = service;
+        this.retry = retry;
         this.currentUser = currentUser;
     }
 
@@ -56,16 +58,20 @@ class PaymentController {
     @ResponseStatus(HttpStatus.CREATED)
     MovementResponse deposit(@RequestBody CashRequest request) {
         String teller = currentUser.requireRole(Role.TELLER);
-        return MovementResponse.from(service.deposit(teller, validNumber("accountNumber", request.accountNumber()),
-                validAmount(request.amountCents()), validDescription(request.description())));
+        String number = validNumber("accountNumber", request.accountNumber());
+        Money amount = validAmount(request.amountCents());
+        String description = validDescription(request.description());
+        return MovementResponse.from(retry.run(() -> service.deposit(teller, number, amount, description)));
     }
 
     @PostMapping("/withdrawals")
     @ResponseStatus(HttpStatus.CREATED)
     MovementResponse withdraw(@RequestBody CashRequest request) {
         String teller = currentUser.requireRole(Role.TELLER);
-        return MovementResponse.from(service.withdraw(teller, validNumber("accountNumber", request.accountNumber()),
-                validAmount(request.amountCents()), validDescription(request.description())));
+        String number = validNumber("accountNumber", request.accountNumber());
+        Money amount = validAmount(request.amountCents());
+        String description = validDescription(request.description());
+        return MovementResponse.from(retry.run(() -> service.withdraw(teller, number, amount, description)));
     }
 
     @PostMapping("/transfers")
@@ -74,9 +80,11 @@ class PaymentController {
         if (request.sourceAccountId() == null) {
             throw invalid("sourceAccountId is required.");
         }
-        Movement movement = service.transfer(customer, request.sourceAccountId(),
-                validNumber("destinationAccountNumber", request.destinationAccountNumber()),
-                validAmount(request.amountCents()), validDescription(request.description()));
+        String destination = validNumber("destinationAccountNumber", request.destinationAccountNumber());
+        Money amount = validAmount(request.amountCents());
+        String description = validDescription(request.description());
+        Movement movement = retry.run(() -> service.transfer(
+                customer, request.sourceAccountId(), destination, amount, description));
         return ResponseEntity.created(URI.create("/api/v1/transfers/" + movement.id()))
                 .body(MovementResponse.from(movement));
     }

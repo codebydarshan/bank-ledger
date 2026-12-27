@@ -433,8 +433,11 @@ a reason I gave myself; other reasons come from the design research.
 ### 69. All four checks see the same moment (26 December)
 - **Choices:** each check reads the latest data; one snapshot for all
 - **Chosen:** one snapshot, using `REPEATABLE READ`
-- **Why:** a payment saved between two checks could otherwise look like an error.
-- **Trade-off:** no test proves this yet. Step 4 should run reconciliation during transfers.
+- **Why:** the four counts then describe one state of the ledger, matching `checkedAt`.
+- **Trade-off:** a long report makes PostgreSQL keep old row versions until it ends.
+- **Corrected 27 December:** the first reason given here was that a payment between two checks
+  could look like an error. That was wrong: each check is one query, and one query already sees
+  one moment. A test without the snapshot raised no false alarm in 67 reports.
 
 ### 70. The report counts problems and still answers 200 (26 December)
 - **Choices:** an error status when the ledger is wrong; 200 with `balanced: false`
@@ -460,3 +463,80 @@ a reason I gave myself; other reasons come from the design research.
 - **Chosen:** the end of step 6
 - **Why:** the design includes it but gave it no step. After login works, it is set up only once.
 - **Trade-off:** requests are typed by hand until then.
+
+### 74. Load tests send real HTTP requests (27 December)
+- **Choices:** call the Java code directly; send HTTP requests to the running service
+- **Chosen:** HTTP requests from up to 20 threads that start together
+- **Why:** this tests the whole path a real client uses, including error replies.
+- **Trade-off:** slower, and the rate limits of step 6 will need a higher setting in this test.
+
+### 75. Random transfers with a printed seed (27 December)
+- **Choices:** a fixed list; random transfers; random transfers that print their seed
+- **Chosen:** random, printing the seed on failure
+- **Why:** each run tries new combinations, and the seed recreates the same list of transfers.
+- **Trade-off:** thread timing still differs, so a failure may not repeat exactly.
+
+### 76. The failing tests are saved together with the fix (27 December)
+- **Choices:** push the failing tests now; push them with the locks
+- **Chosen:** with the locks
+- **Why:** the build on GitHub stays green.
+- **Trade-off:** the history does not show the failure, so the results are recorded here.
+
+Results without locks, 27 December:
+
+| Test | Correct result | Actual result |
+| --- | --- | --- |
+| Two $80 withdrawals from $100, 50 rounds | one succeeds | both succeeded in 46 rounds |
+| 200 deposits of $1 | $200 | $23 |
+| 1,000 transfers over 20 accounts holding $2,000, 10 runs | $2,000 | $2,364.07 to $3,949.59; all 10 runs wrong |
+
+The transfers also caused 26 deadlocks in 10,000 requests, each answered with a 500 error.
+
+### 77. The lock is taken before the balance is read (27 December)
+- **Choices:** lock just before saving; lock first, then read
+- **Chosen:** lock and read in one query, and hold the lock until commit
+- **Why:** a decision made from an old balance is wrong, however carefully it is saved.
+- **Trade-off:** payments on one account run one at a time.
+
+### 78. Accounts are always locked in the order of their IDs (27 December)
+- **Choices:** sender first; lowest ID first
+- **Chosen:** lowest ID first, in one query
+- **Why:** opposite transfers then wait for each other instead of blocking each other.
+- **Trade-off:** none of note.
+
+### 79. `FOR NO KEY UPDATE` instead of `FOR UPDATE` (27 December)
+- **Choices:** the strongest row lock; the slightly weaker one
+- **Chosen:** the weaker one, as in the design
+- **Why:** it still stops other payments, but does not block new ledger lines that only refer to
+  the account.
+- **Trade-off:** less familiar.
+
+### 80. The 2-second limit is a connection setting (27 December)
+- **Choices:** set it in every transaction; set it once for each database connection
+- **Chosen:** once per connection, in `application.yaml`
+- **Why:** no payment can forget it, and it costs no extra database call.
+- **Trade-off:** it applies to every query of the service, not only payments.
+
+### 81. A busy account gives 503 with `Retry-After: 1` (27 December)
+- **Choices:** wait without a limit; give up and tell the caller when to try again
+- **Chosen:** give up. A lock timeout is not retried by the service, only a deadlock is
+- **Why:** waiting requests use up the 10 database connections. After a timeout the account is
+  probably still busy, but after a deadlock the other request can finish at once.
+- **Trade-off:** callers must handle "try again".
+
+### 82. Lock order and retry are tested separately (27 December)
+- **Choices:** only the load test; also tests that hold a lock themselves
+- **Chosen:** both
+- **Why:** the retry could hide a wrong lock order, so the load test alone would still pass.
+- **Trade-off:** these tests are slower, because they wait for real timeouts.
+
+Results with locks, 27 December, for the same tests as in decision 76: only one withdrawal
+succeeded in all 50 rounds, all 200 deposits were counted, and the 10 transfer runs kept every
+cent, with no deadlocks in 10,000 transfers.
+
+### 83. Reconciliation is tested during transfers (27 December)
+- **Choices:** only a load test; also a test that stops the report halfway
+- **Chosen:** both
+- **Why:** the load test proves there are no false alarms, but it also passes without the snapshot.
+  Only the second test proves that all checks see the same moment.
+- **Trade-off:** the second test locks a whole table, which is only acceptable in a test database.

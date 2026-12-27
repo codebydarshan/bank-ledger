@@ -14,7 +14,8 @@ public enum ErrorCode {
     INSUFFICIENT_FUNDS(HttpStatus.UNPROCESSABLE_CONTENT, "Not enough money"),
     ACCOUNT_FROZEN(HttpStatus.UNPROCESSABLE_CONTENT, "Account is frozen"),
     DESTINATION_UNAVAILABLE(HttpStatus.UNPROCESSABLE_CONTENT, "Destination cannot receive money"),
-    SAME_ACCOUNT(HttpStatus.UNPROCESSABLE_CONTENT, "Source and destination are the same");
+    SAME_ACCOUNT(HttpStatus.UNPROCESSABLE_CONTENT, "Source and destination are the same"),
+    BUSY(HttpStatus.SERVICE_UNAVAILABLE, "Too busy right now");
 
     private final HttpStatus status;
     private final String title;

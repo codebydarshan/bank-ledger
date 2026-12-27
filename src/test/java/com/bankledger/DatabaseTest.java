@@ -53,8 +53,11 @@ public abstract class DatabaseTest {
 
     /** Connects as ledger_owner, to check things the service itself may not see. */
     protected static JdbcClient asOwner() {
-        return JdbcClient.create(
-                new DriverManagerDataSource(POSTGRES.getJdbcUrl(), "ledger_owner", OWNER_PASSWORD));
+        return JdbcClient.create(ownerDataSource());
+    }
+
+    protected static DriverManagerDataSource ownerDataSource() {
+        return new DriverManagerDataSource(POSTGRES.getJdbcUrl(), "ledger_owner", OWNER_PASSWORD);
     }
 
     /** Runs something PostgreSQL should refuse, and returns the error it gave. */

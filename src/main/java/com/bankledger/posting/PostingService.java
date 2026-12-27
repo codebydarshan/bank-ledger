@@ -4,8 +4,12 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import com.bankledger.platform.ApiException;
 import com.bankledger.platform.ErrorCode;
@@ -26,7 +30,7 @@ public class PostingService {
     /** The bank's own account, created by migration V2. */
     private static final UUID SETTLEMENT = UUID.fromString("00000000-0000-0000-0000-000000000001");
 
-    private record CustomerRow(String status, long balanceCents) {
+    private record CustomerRow(UUID id, String status, long balanceCents) {
 
         boolean isActive() {
             return status.equals("ACTIVE");
@@ -52,7 +56,7 @@ public class PostingService {
 
     /** Cash in: DEBIT settlement, CREDIT the customer. */
     public Movement deposit(UUID accountId, Money amount, String description, String createdBy) {
-        Money balanceAfter = activeBalance(accountId).plus(amount);
+        Money balanceAfter = activeBalance(lock(Set.of(accountId)).get(accountId)).plus(amount);
 
         Movement movement = saveEntry(Movement.Type.DEPOSIT, amount, description, createdBy);
         saveLine(movement, SETTLEMENT, "DEBIT", null);
@@ -63,7 +67,7 @@ public class PostingService {
 
     /** Cash out: DEBIT the customer, CREDIT settlement. */
     public Movement withdraw(UUID accountId, Money amount, String description, String createdBy) {
-        Money balanceAfter = take(amount, activeBalance(accountId));
+        Money balanceAfter = take(amount, activeBalance(lock(Set.of(accountId)).get(accountId)));
 
         Movement movement = saveEntry(Movement.Type.WITHDRAWAL, amount, description, createdBy);
         saveLine(movement, accountId, "DEBIT", balanceAfter);
@@ -75,13 +79,15 @@ public class PostingService {
     /** Between customers: DEBIT the source, CREDIT the destination. */
     public Movement transfer(UUID sourceId, UUID destinationId, Money amount, String description,
             String createdBy) {
+        Map<UUID, CustomerRow> locked = lock(Set.of(sourceId, destinationId));
+
         // The destination is checked first. Otherwise a sender without enough money would get
         // a different error for a frozen account than for a missing one.
-        CustomerRow destination = customer(destinationId);
+        CustomerRow destination = locked.get(destinationId);
         if (!destination.isActive()) {
             throw destinationUnavailable();
         }
-        Money sourceAfter = take(amount, activeBalance(sourceId));
+        Money sourceAfter = take(amount, activeBalance(locked.get(sourceId)));
         Money destinationAfter = new Money(destination.balanceCents()).plus(amount);
 
         Movement movement = saveEntry(Movement.Type.TRANSFER, amount, description, createdBy);
@@ -119,20 +125,30 @@ public class PostingService {
         return balance.minus(amount);
     }
 
-    private Money activeBalance(UUID accountId) {
-        CustomerRow row = customer(accountId);
+    private static Money activeBalance(CustomerRow row) {
         if (!row.isActive()) {
             throw new ApiException(ErrorCode.ACCOUNT_FROZEN, "The account is frozen.");
         }
         return new Money(row.balanceCents());
     }
 
-    // NOT SAFE YET: without a lock, two requests can read the same balance and one change is
-    // lost. Step 4 shows this with a failing test, then adds the lock.
-    private CustomerRow customer(UUID accountId) {
-        return jdbc.sql("""
-                SELECT status, balance_cents FROM accounts WHERE id = ? AND kind = 'CUSTOMER'
-                """).param(accountId).query(CustomerRow.class).single();
+    /**
+     * Locks the accounts until the transaction ends, then reads them, so no other request can
+     * change a balance in between. ORDER BY makes every request lock in the same order, so two
+     * opposite transfers cannot block each other.
+     */
+    private Map<UUID, CustomerRow> lock(Set<UUID> accountIds) {
+        Map<UUID, CustomerRow> rows = jdbc.sql("""
+                SELECT id, status, balance_cents FROM accounts
+                WHERE id IN (:ids) AND kind = 'CUSTOMER'
+                ORDER BY id
+                FOR NO KEY UPDATE
+                """).param("ids", accountIds).query(CustomerRow.class).stream()
+                .collect(Collectors.toMap(CustomerRow::id, Function.identity()));
+        if (rows.size() != accountIds.size()) {
+            throw new IllegalStateException("An account to lock does not exist");
+        }
+        return rows;
     }
 
     private Movement saveEntry(Movement.Type type, Money amount, String description, String createdBy) {
