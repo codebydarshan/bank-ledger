@@ -10,8 +10,11 @@ public enum ErrorCode {
     FORBIDDEN(HttpStatus.FORBIDDEN, "Not allowed for your role"),
     SELF_DEALING(HttpStatus.FORBIDDEN, "Not allowed on your own account"),
     ACCOUNT_NOT_FOUND(HttpStatus.NOT_FOUND, "Account not found"),
+    TRANSFER_NOT_FOUND(HttpStatus.NOT_FOUND, "Transfer not found"),
     INSUFFICIENT_FUNDS(HttpStatus.UNPROCESSABLE_CONTENT, "Not enough money"),
-    ACCOUNT_FROZEN(HttpStatus.UNPROCESSABLE_CONTENT, "Account is frozen");
+    ACCOUNT_FROZEN(HttpStatus.UNPROCESSABLE_CONTENT, "Account is frozen"),
+    DESTINATION_UNAVAILABLE(HttpStatus.UNPROCESSABLE_CONTENT, "Destination cannot receive money"),
+    SAME_ACCOUNT(HttpStatus.UNPROCESSABLE_CONTENT, "Source and destination are the same");
 
     private final HttpStatus status;
     private final String title;

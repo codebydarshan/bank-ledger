@@ -7,6 +7,6 @@ import java.util.UUID;
 public record Movement(UUID id, Type type, Money amount, String description, Instant createdAt) {
 
     public enum Type {
-        DEPOSIT, WITHDRAWAL
+        DEPOSIT, WITHDRAWAL, TRANSFER
     }
 }

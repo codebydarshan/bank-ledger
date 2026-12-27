@@ -1,5 +1,6 @@
 package com.bankledger.payment;
 
+import java.net.URI;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -11,6 +12,9 @@ import com.bankledger.posting.Money;
 import com.bankledger.posting.Movement;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -25,6 +29,10 @@ class PaymentController {
     private static final int MAX_DESCRIPTION_LENGTH = 140;
 
     record CashRequest(String accountNumber, Long amountCents, String description) {
+    }
+
+    record TransferRequest(UUID sourceAccountId, String destinationAccountNumber, Long amountCents,
+            String description) {
     }
 
     record MovementResponse(UUID id, Movement.Type type, long amountCents, String currency,
@@ -48,7 +56,7 @@ class PaymentController {
     @ResponseStatus(HttpStatus.CREATED)
     MovementResponse deposit(@RequestBody CashRequest request) {
         String teller = currentUser.requireRole(Role.TELLER);
-        return MovementResponse.from(service.deposit(teller, validNumber(request.accountNumber()),
+        return MovementResponse.from(service.deposit(teller, validNumber("accountNumber", request.accountNumber()),
                 validAmount(request.amountCents()), validDescription(request.description())));
     }
 
@@ -56,13 +64,31 @@ class PaymentController {
     @ResponseStatus(HttpStatus.CREATED)
     MovementResponse withdraw(@RequestBody CashRequest request) {
         String teller = currentUser.requireRole(Role.TELLER);
-        return MovementResponse.from(service.withdraw(teller, validNumber(request.accountNumber()),
+        return MovementResponse.from(service.withdraw(teller, validNumber("accountNumber", request.accountNumber()),
                 validAmount(request.amountCents()), validDescription(request.description())));
     }
 
-    private static String validNumber(String accountNumber) {
+    @PostMapping("/transfers")
+    ResponseEntity<MovementResponse> transfer(@RequestBody TransferRequest request) {
+        String customer = currentUser.requireRole(Role.CUSTOMER);
+        if (request.sourceAccountId() == null) {
+            throw invalid("sourceAccountId is required.");
+        }
+        Movement movement = service.transfer(customer, request.sourceAccountId(),
+                validNumber("destinationAccountNumber", request.destinationAccountNumber()),
+                validAmount(request.amountCents()), validDescription(request.description()));
+        return ResponseEntity.created(URI.create("/api/v1/transfers/" + movement.id()))
+                .body(MovementResponse.from(movement));
+    }
+
+    @GetMapping("/transfers/{id}")
+    MovementResponse getTransfer(@PathVariable UUID id) {
+        return MovementResponse.from(service.getTransfer(currentUser.requireRole(Role.CUSTOMER), id));
+    }
+
+    private static String validNumber(String field, String accountNumber) {
         if (accountNumber == null || !accountNumber.matches("[0-9]{12}")) {
-            throw invalid("accountNumber must be 12 digits.");
+            throw invalid(field + " must be 12 digits.");
         }
         return accountNumber;
     }

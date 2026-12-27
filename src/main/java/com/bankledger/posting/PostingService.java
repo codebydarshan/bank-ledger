@@ -2,7 +2,9 @@ package com.bankledger.posting;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Optional;
 import java.util.UUID;
 
 import com.bankledger.platform.ApiException;
@@ -25,6 +27,19 @@ public class PostingService {
     private static final UUID SETTLEMENT = UUID.fromString("00000000-0000-0000-0000-000000000001");
 
     private record CustomerRow(String status, long balanceCents) {
+
+        boolean isActive() {
+            return status.equals("ACTIVE");
+        }
+    }
+
+    private record MovementRow(UUID id, String type, long amountCents, String description,
+            OffsetDateTime createdAt) {
+
+        Movement toMovement() {
+            return new Movement(id, Movement.Type.valueOf(type), new Money(amountCents), description,
+                    createdAt.toInstant());
+        }
     }
 
     private final JdbcClient jdbc;
@@ -48,11 +63,7 @@ public class PostingService {
 
     /** Cash out: DEBIT the customer, CREDIT settlement. */
     public Movement withdraw(UUID accountId, Money amount, String description, String createdBy) {
-        Money balance = activeBalance(accountId);
-        if (balance.isLessThan(amount)) {
-            throw new ApiException(ErrorCode.INSUFFICIENT_FUNDS, "The account does not hold enough money.");
-        }
-        Money balanceAfter = balance.minus(amount);
+        Money balanceAfter = take(amount, activeBalance(accountId));
 
         Movement movement = saveEntry(Movement.Type.WITHDRAWAL, amount, description, createdBy);
         saveLine(movement, accountId, "DEBIT", balanceAfter);
@@ -61,16 +72,67 @@ public class PostingService {
         return movement;
     }
 
-    // NOT SAFE YET: without a lock, two requests can read the same balance and one change is
-    // lost. Step 4 shows this with a failing test, then adds the lock.
+    /** Between customers: DEBIT the source, CREDIT the destination. */
+    public Movement transfer(UUID sourceId, UUID destinationId, Money amount, String description,
+            String createdBy) {
+        // The destination is checked first. Otherwise a sender without enough money would get
+        // a different error for a frozen account than for a missing one.
+        CustomerRow destination = customer(destinationId);
+        if (!destination.isActive()) {
+            throw destinationUnavailable();
+        }
+        Money sourceAfter = take(amount, activeBalance(sourceId));
+        Money destinationAfter = new Money(destination.balanceCents()).plus(amount);
+
+        Movement movement = saveEntry(Movement.Type.TRANSFER, amount, description, createdBy);
+        saveLine(movement, sourceId, "DEBIT", sourceAfter);
+        saveLine(movement, destinationId, "CREDIT", destinationAfter);
+        saveBalance(sourceId, sourceAfter);
+        saveBalance(destinationId, destinationAfter);
+        return movement;
+    }
+
+    /** One error for a missing and a frozen destination, so the sender cannot learn which. */
+    public static ApiException destinationUnavailable() {
+        return new ApiException(ErrorCode.DESTINATION_UNAVAILABLE,
+                "The destination account cannot receive this transfer.");
+    }
+
+    /** Finds a transfer only if this user owns one of its two accounts. */
+    public Optional<Movement> findTransferOf(String ownerSubject, UUID transferId) {
+        return jdbc.sql("""
+                SELECT j.id, j.type, l.amount_cents, j.description, j.created_at
+                FROM journal_entries j JOIN ledger_entries l ON l.journal_entry_id = j.id
+                WHERE j.id = :id AND j.type = 'TRANSFER' AND l.direction = 'DEBIT'
+                  AND EXISTS (SELECT 1 FROM ledger_entries mine JOIN accounts a ON a.id = mine.account_id
+                              WHERE mine.journal_entry_id = j.id AND a.owner_subject = :owner)
+                """)
+                .param("id", transferId)
+                .param("owner", ownerSubject)
+                .query(MovementRow.class).optional().map(MovementRow::toMovement);
+    }
+
+    private static Money take(Money amount, Money balance) {
+        if (balance.isLessThan(amount)) {
+            throw new ApiException(ErrorCode.INSUFFICIENT_FUNDS, "The account does not hold enough money.");
+        }
+        return balance.minus(amount);
+    }
+
     private Money activeBalance(UUID accountId) {
-        CustomerRow row = jdbc.sql("""
-                SELECT status, balance_cents FROM accounts WHERE id = ? AND kind = 'CUSTOMER'
-                """).param(accountId).query(CustomerRow.class).single();
-        if (!row.status().equals("ACTIVE")) {
+        CustomerRow row = customer(accountId);
+        if (!row.isActive()) {
             throw new ApiException(ErrorCode.ACCOUNT_FROZEN, "The account is frozen.");
         }
         return new Money(row.balanceCents());
+    }
+
+    // NOT SAFE YET: without a lock, two requests can read the same balance and one change is
+    // lost. Step 4 shows this with a failing test, then adds the lock.
+    private CustomerRow customer(UUID accountId) {
+        return jdbc.sql("""
+                SELECT status, balance_cents FROM accounts WHERE id = ? AND kind = 'CUSTOMER'
+                """).param(accountId).query(CustomerRow.class).single();
     }
 
     private Movement saveEntry(Movement.Type type, Money amount, String description, String createdBy) {

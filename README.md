@@ -5,8 +5,8 @@ retries and crashes. Built with Java 21, Spring Boot and PostgreSQL.
 
 This is a learning project. A real company should usually adopt an existing ledger.
 
-**Status:** in progress. You can open and read accounts, deposit and withdraw. Transfers and
-real login are not built yet, and simultaneous requests on one account are not safe yet.
+**Status:** in progress. You can open and read accounts, deposit, withdraw and transfer.
+Real login is not built yet, and simultaneous requests on one account are not safe yet.
 
 ## Run it
 
@@ -61,6 +61,21 @@ You need Java 21 and Docker. Run these from the project folder.
    ```
 
    Use `/withdrawals` in the same way to take money out.
+
+7. Open a second account as in step 5, then send it $20.00. Use the `id` of the first account
+   and the `accountNumber` of the second:
+
+   ```
+   curl -H "Content-Type: application/json" -d '{"sourceAccountId":"PASTE_ID","destinationAccountNumber":"PASTE_NUMBER","amountCents":2000}' http://localhost:8080/api/v1/transfers
+   ```
+
+   In Windows PowerShell:
+
+   ```
+   Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/v1/transfers -ContentType 'application/json' -Body '{"sourceAccountId":"PASTE_ID","destinationAccountNumber":"PASTE_NUMBER","amountCents":2000}'
+   ```
+
+   The reply contains the transfer's `id`. View it again at `/api/v1/transfers/ID`.
 
 Set the passwords before the first start. PostgreSQL reads them only when it creates its
 storage, so changing `.env` later does not change them.

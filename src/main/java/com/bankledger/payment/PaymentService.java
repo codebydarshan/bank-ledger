@@ -33,6 +33,27 @@ class PaymentService {
         return posting.withdraw(accountServedBy(teller, accountNumber), amount, description, teller);
     }
 
+    Movement transfer(String customer, UUID sourceId, String destinationNumber, Money amount,
+            String description) {
+        // Same answer for a missing account and for someone else's.
+        if (!accounts.isOwnedBy(sourceId, customer)) {
+            throw new ApiException(ErrorCode.ACCOUNT_NOT_FOUND, "You have no account with this ID.");
+        }
+        UUID destinationId = accounts.findCustomerAccount(destinationNumber)
+                .orElseThrow(PostingService::destinationUnavailable).id();
+        if (destinationId.equals(sourceId)) {
+            throw new ApiException(ErrorCode.SAME_ACCOUNT, "Choose a different destination account.");
+        }
+        return posting.transfer(sourceId, destinationId, amount, description, customer);
+    }
+
+    @Transactional(readOnly = true)
+    Movement getTransfer(String customer, UUID transferId) {
+        return posting.findTransferOf(customer, transferId)
+                .orElseThrow(() -> new ApiException(ErrorCode.TRANSFER_NOT_FOUND,
+                        "You have no transfer with this ID."));
+    }
+
     private UUID accountServedBy(String teller, String accountNumber) {
         var account = accounts.findCustomerAccount(accountNumber)
                 .orElseThrow(() -> new ApiException(ErrorCode.ACCOUNT_NOT_FOUND,

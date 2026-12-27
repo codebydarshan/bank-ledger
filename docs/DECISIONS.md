@@ -360,3 +360,35 @@ a reason I gave myself; other reasons come from the design research.
 - **Chosen:** show the problem first, in step 4
 - **Why:** a test that fails without the lock proves the lock is needed and works.
 - **Trade-off:** until then, simultaneous requests on one account are not safe.
+
+### 58. The destination is checked before the sender's status and funds (26 December)
+- **Choices:** check the sender first; check the destination first
+- **Chosen:** the destination first
+- **Why:** someone sending more than they have would otherwise get "not enough money" for a
+  frozen account and "unavailable" for a missing one, and could tell them apart.
+- **Trade-off:** a sender with two problems hears about the destination first.
+
+### 59. The settlement account counts as a missing destination (26 December)
+- **Choices:** a separate error; the same error as a missing account
+- **Chosen:** the same error, `DESTINATION_UNAVAILABLE`
+- **Why:** customers must not move money into the bank's own account or learn its number.
+- **Trade-off:** none of note.
+
+### 60. One query decides who may view a transfer (26 December)
+- **Choices:** load the transfer, then check in Java; make ownership part of the query
+- **Chosen:** part of the query. A missing transfer, someone else's transfer and a deposit all
+  give the same 404
+- **Why:** nobody else's data is loaded, and the answer does not reveal which IDs exist.
+- **Trade-off:** the posting code reads the account owner, and admins need another query in step 6.
+
+### 61. A new transfer's address is in the reply (26 December)
+- **Choices:** only the body; also a `Location` header
+- **Chosen:** also the header, as for accounts
+- **Why:** it is the usual way to say where a new item can be read.
+- **Trade-off:** deposits do not have it, because they have no address to read them at.
+
+### 62. Payment tests share one base class (26 December)
+- **Choices:** copy the helper methods; share them
+- **Chosen:** share them in `PaymentTest`
+- **Why:** every payment test then also checks that all balances match the ledger.
+- **Trade-off:** a reader must open two files to follow a test.
