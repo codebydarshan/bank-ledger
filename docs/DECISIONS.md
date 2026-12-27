@@ -392,3 +392,28 @@ a reason I gave myself; other reasons come from the design research.
 - **Chosen:** share them in `PaymentTest`
 - **Why:** every payment test then also checks that all balances match the ledger.
 - **Trade-off:** a reader must open two files to follow a test.
+
+### 63. Account history is served by the payment module (26 December)
+- **Choices:** let the account module read the ledger; serve it from the payment module
+- **Chosen:** the payment module, with the query in the posting module
+- **Why:** the account module may not use postings, and this keeps that rule unbroken.
+- **Trade-off:** one address under `/accounts` is not in the account module.
+
+### 64. Older history is found by line ID, not page number (26 December)
+- **Choices:** page numbers; "lines before this ID"
+- **Chosen:** lines before an ID, as in the design
+- **Why:** new payments would shift page numbers, so a line could appear twice.
+- **Trade-off:** no jumping to a page. Line IDs count up across the whole bank, so a customer
+  could guess how busy it is.
+
+### 65. A wrong limit is refused (26 December)
+- **Choices:** quietly use 100 when more is asked; refuse with 400
+- **Chosen:** refuse
+- **Why:** a caller asking for 500 would otherwise think 100 lines were everything.
+- **Trade-off:** callers must handle the error.
+
+### 66. A frozen account's history stays readable (26 December)
+- **Choices:** hide it; keep showing it to its owner
+- **Chosen:** keep showing it
+- **Why:** freezing stops money from moving, and reading moves nothing.
+- **Trade-off:** none of note.

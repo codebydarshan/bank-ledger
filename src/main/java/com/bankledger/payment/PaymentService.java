@@ -1,10 +1,13 @@
 package com.bankledger.payment;
 
+import java.util.List;
 import java.util.UUID;
 
 import com.bankledger.account.AccountDirectory;
 import com.bankledger.platform.ApiException;
 import com.bankledger.platform.ErrorCode;
+import com.bankledger.posting.LedgerHistory;
+import com.bankledger.posting.LedgerLine;
 import com.bankledger.posting.Money;
 import com.bankledger.posting.Movement;
 import com.bankledger.posting.PostingService;
@@ -19,10 +22,12 @@ class PaymentService {
 
     private final AccountDirectory accounts;
     private final PostingService posting;
+    private final LedgerHistory history;
 
-    PaymentService(AccountDirectory accounts, PostingService posting) {
+    PaymentService(AccountDirectory accounts, PostingService posting, LedgerHistory history) {
         this.accounts = accounts;
         this.posting = posting;
+        this.history = history;
     }
 
     Movement deposit(String teller, String accountNumber, Money amount, String description) {
@@ -35,10 +40,7 @@ class PaymentService {
 
     Movement transfer(String customer, UUID sourceId, String destinationNumber, Money amount,
             String description) {
-        // Same answer for a missing account and for someone else's.
-        if (!accounts.isOwnedBy(sourceId, customer)) {
-            throw new ApiException(ErrorCode.ACCOUNT_NOT_FOUND, "You have no account with this ID.");
-        }
+        requireOwner(customer, sourceId);
         UUID destinationId = accounts.findCustomerAccount(destinationNumber)
                 .orElseThrow(PostingService::destinationUnavailable).id();
         if (destinationId.equals(sourceId)) {
@@ -52,6 +54,19 @@ class PaymentService {
         return posting.findTransferOf(customer, transferId)
                 .orElseThrow(() -> new ApiException(ErrorCode.TRANSFER_NOT_FOUND,
                         "You have no transfer with this ID."));
+    }
+
+    @Transactional(readOnly = true)
+    List<LedgerLine> history(String customer, UUID accountId, long before, int limit) {
+        requireOwner(customer, accountId);
+        return history.linesBefore(accountId, before, limit);
+    }
+
+    /** Gives the same answer for a missing account and for someone else's. */
+    private void requireOwner(String customer, UUID accountId) {
+        if (!accounts.isOwnedBy(accountId, customer)) {
+            throw new ApiException(ErrorCode.ACCOUNT_NOT_FOUND, "You have no account with this ID.");
+        }
     }
 
     private UUID accountServedBy(String teller, String accountNumber) {

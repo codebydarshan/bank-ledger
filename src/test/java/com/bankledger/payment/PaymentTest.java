@@ -6,6 +6,7 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 import com.bankledger.DatabaseTest;
+import com.bankledger.posting.Money;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,6 +25,8 @@ abstract class PaymentTest extends DatabaseTest {
     private int port;
     @Autowired
     JdbcClient jdbc;
+    @Autowired
+    PaymentService service;
 
     RestTestClient client;
 
@@ -93,5 +96,21 @@ abstract class PaymentTest extends DatabaseTest {
 
     void freeze(String number) {
         jdbc.sql("UPDATE accounts SET status = 'FROZEN' WHERE account_number = ?").param(number).update();
+    }
+
+    void deposit(String number, long cents) {
+        service.deposit("local-test-teller", number, new Money(cents), null);
+    }
+
+    /** The whole error, without the correlation ID and address, which always differ. */
+    static String refusal(RestTestClient.ResponseSpec response, int status) {
+        String body = response.expectStatus().isEqualTo(status)
+                .expectBody(String.class).returnResult().getResponseBody();
+        return body.replaceAll("\"(correlationId|instance)\":\"[^\"]*\"", "");
+    }
+
+    String idOf(String number) {
+        return jdbc.sql("SELECT id::text FROM accounts WHERE account_number = ?").param(number)
+                .query(String.class).single();
     }
 }

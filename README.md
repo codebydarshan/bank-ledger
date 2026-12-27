@@ -5,8 +5,8 @@ retries and crashes. Built with Java 21, Spring Boot and PostgreSQL.
 
 This is a learning project. A real company should usually adopt an existing ledger.
 
-**Status:** in progress. You can open and read accounts, deposit, withdraw and transfer.
-Real login is not built yet, and simultaneous requests on one account are not safe yet.
+**Status:** in progress. You can open and read accounts, deposit, withdraw, transfer
+and view an account's history. Real login is not built yet, and simultaneous requests on one account are not safe yet.
 
 ## Run it
 
@@ -76,6 +76,10 @@ You need Java 21 and Docker. Run these from the project folder.
    ```
 
    The reply contains the transfer's `id`. View it again at `/api/v1/transfers/ID`.
+
+8. See an account's history, newest first, at `/api/v1/accounts/ID/entries`. Add `?limit=50` to
+   change the number of lines (1 to 100, default 20). For older lines, add `before=` with the
+   `id` of the last line you received.
 
 Set the passwords before the first start. PostgreSQL reads them only when it creates its
 storage, so changing `.env` later does not change them.

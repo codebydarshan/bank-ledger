@@ -10,7 +10,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
 class TransferTest extends PaymentTest {
@@ -19,9 +18,6 @@ class TransferTest extends PaymentTest {
     private static final String SETTLEMENT_NUMBER = "000000000000";
     private static final String SETTLEMENT_ID = "00000000-0000-0000-0000-000000000001";
     private static final String UNKNOWN_NUMBER = "099999999999";
-
-    @Autowired
-    private PaymentService service;
 
     private String mine;
     private String bobs;
@@ -211,10 +207,6 @@ class TransferTest extends PaymentTest {
                 """.formatted(sourceId, destination, amount);
     }
 
-    private void deposit(String number, long cents) {
-        service.deposit("local-test-teller", number, new Money(cents), null);
-    }
-
     private void expectNothingMoved(RestTestClient.ResponseSpec response, int status, String code) {
         expectRefused(response, status, code);
         assertNothingMoved();
@@ -224,17 +216,5 @@ class TransferTest extends PaymentTest {
         assertThat(balance(mine)).isEqualTo(10_000);
         assertThat(countLines(mine)).isEqualTo(1);
         assertThat(countLines(bobs)).isZero();
-    }
-
-    /** The whole error, without the correlation ID and address, which always differ. */
-    private static String refusal(RestTestClient.ResponseSpec response, int status) {
-        String body = response.expectStatus().isEqualTo(status)
-                .expectBody(String.class).returnResult().getResponseBody();
-        return body.replaceAll("\"(correlationId|instance)\":\"[^\"]*\"", "");
-    }
-
-    private String idOf(String number) {
-        return jdbc.sql("SELECT id::text FROM accounts WHERE account_number = ?").param(number)
-                .query(String.class).single();
     }
 }
