@@ -54,6 +54,9 @@ class AccountServiceTest extends DatabaseTest {
         expectRefused(client.post().uri("/api/v1/accounts")
                 .contentType(MediaType.APPLICATION_JSON).body("{\"type\": \"CHEQUING\"}").exchange());
         expectRefused(client.get().uri("/api/v1/accounts").exchange());
+        expectRefused(client.post().uri("/api/v1/deposits").header("X-Test-User", "teller")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body("{\"accountNumber\": \"400000000001\", \"amountCents\": 100}").exchange());
         expectRefused(client.get().uri("/api/v1/accounts/" + UUID.randomUUID()).exchange());
     }
 

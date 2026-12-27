@@ -1,5 +1,7 @@
 package com.bankledger.platform;
 
+import jakarta.servlet.http.HttpServletRequest;
+
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
@@ -8,18 +10,38 @@ import org.springframework.context.annotation.Profile;
 @Configuration
 class TemporaryUserConfiguration {
 
-    /** Only with the "local" profile: everyone is the same test user. */
+    /**
+     * Only with the "local" profile: a test customer, or a test teller when the request has
+     * the header "X-Test-User: teller".
+     */
     @Bean
     @Profile("local")
-    CurrentUser localTestUser() {
-        return () -> "local-test-user";
+    CurrentUser localTestUser(HttpServletRequest request) {
+        return required -> {
+            String header = request.getHeader("X-Test-User");
+            Role role;
+            String subject;
+            if (header == null) {
+                role = Role.CUSTOMER;
+                subject = "local-test-user";
+            } else if (header.equals("teller")) {
+                role = Role.TELLER;
+                subject = "local-test-teller";
+            } else {
+                throw new ApiException(ErrorCode.UNAUTHENTICATED, "Unknown X-Test-User.");
+            }
+            if (role != required) {
+                throw new ApiException(ErrorCode.FORBIDDEN, "This needs the role " + required + ".");
+            }
+            return subject;
+        };
     }
 
     /** Everywhere else: refuse, so a forgotten setting never leaves the service open. */
     @Bean
     @Profile("!local")
     CurrentUser nobody() {
-        return () -> {
+        return required -> {
             throw new ApiException(ErrorCode.UNAUTHENTICATED, "Log in to use this address.");
         };
     }

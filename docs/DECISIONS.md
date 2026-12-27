@@ -336,3 +336,27 @@ a reason I gave myself; other reasons come from the design research.
 - **Chosen:** add V4
 - **Why:** V3 has already run. Flyway refuses to start if a finished migration is changed.
 - **Trade-off:** the ledger rules are spread over two files.
+
+### 54. Test teller in local mode (25 December)
+- **Choices:** one user with every role; a second local setting; a request header
+- **Chosen:** the header `X-Test-User: teller`, only in local mode
+- **Why:** customers and tellers must stay different people, and no restart is needed.
+- **Trade-off:** temporary code, removed in step 6.
+
+### 55. User ID and role are checked in one call (25 December)
+- **Choices:** separate calls for the user ID and the role; one combined call
+- **Chosen:** `requireRole` checks the role and returns the ID
+- **Why:** an endpoint cannot use the ID and forget the role.
+- **Trade-off:** endpoints open to two roles will need a small addition in step 6.
+
+### 56. Moving money requires a transaction (25 December)
+- **Choices:** trust callers to start one; have the posting code refuse to run without one
+- **Chosen:** refuse, using `MANDATORY`
+- **Why:** ledger lines and the balance can never be saved separately by mistake.
+- **Trade-off:** none of note.
+
+### 57. No lock yet (25 December)
+- **Choices:** add the lock now; show the problem first
+- **Chosen:** show the problem first, in step 4
+- **Why:** a test that fails without the lock proves the lock is needed and works.
+- **Trade-off:** until then, simultaneous requests on one account are not safe.

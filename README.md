@@ -5,8 +5,8 @@ retries and crashes. Built with Java 21, Spring Boot and PostgreSQL.
 
 This is a learning project. A real company should usually adopt an existing ledger.
 
-**Status:** in progress. You can open accounts and read them. Moving money and real login
-are not built yet.
+**Status:** in progress. You can open and read accounts, deposit and withdraw. Transfers and
+real login are not built yet, and simultaneous requests on one account are not safe yet.
 
 ## Run it
 
@@ -30,8 +30,9 @@ You need Java 21 and Docker. Run these from the project folder.
    ./mvnw spring-boot:run "-Dspring-boot.run.profiles=local"
    ```
 
-   Local mode replaces login with one test user and accepts connections only from your own
-   computer. Without it, account requests are refused with 401.
+   Local mode replaces login with a test customer, or a test teller when a request has the
+   header `X-Test-User: teller`. It accepts connections only from your own computer. Without
+   local mode, these requests are refused with 401.
 
 4. Open http://localhost:8080/actuator/health. It should show `"status":"UP"`.
 
@@ -46,6 +47,20 @@ You need Java 21 and Docker. Run these from the project folder.
    ```
    Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/v1/accounts -ContentType 'application/json' -Body '{"type":"CHEQUING"}'
    ```
+
+6. Deposit $50.00 as a teller, using the account number from step 5. Amounts are in cents:
+
+   ```
+   curl -H "X-Test-User: teller" -H "Content-Type: application/json" -d '{"accountNumber":"PASTE_NUMBER","amountCents":5000}' http://localhost:8080/api/v1/deposits
+   ```
+
+   In Windows PowerShell:
+
+   ```
+   Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/v1/deposits -Headers @{'X-Test-User'='teller'} -ContentType 'application/json' -Body '{"accountNumber":"PASTE_NUMBER","amountCents":5000}'
+   ```
+
+   Use `/withdrawals` in the same way to take money out.
 
 Set the passwords before the first start. PostgreSQL reads them only when it creates its
 storage, so changing `.env` later does not change them.

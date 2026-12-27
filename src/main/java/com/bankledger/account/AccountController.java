@@ -8,6 +8,7 @@ import java.util.UUID;
 import com.bankledger.platform.ApiException;
 import com.bankledger.platform.CurrentUser;
 import com.bankledger.platform.ErrorCode;
+import com.bankledger.platform.Role;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -44,7 +45,7 @@ class AccountController {
 
     @PostMapping
     ResponseEntity<AccountResponse> open(@RequestBody OpenAccountRequest request) {
-        String owner = currentUser.subject();
+        String owner = currentUser.requireRole(Role.CUSTOMER);
         if (request.type() == null) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "type must be CHEQUING or SAVINGS.");
         }
@@ -55,11 +56,11 @@ class AccountController {
 
     @GetMapping
     List<AccountResponse> list() {
-        return service.listOwnedBy(currentUser.subject()).stream().map(AccountResponse::from).toList();
+        return service.listOwnedBy(currentUser.requireRole(Role.CUSTOMER)).stream().map(AccountResponse::from).toList();
     }
 
     @GetMapping("/{id}")
     AccountResponse get(@PathVariable UUID id) {
-        return AccountResponse.from(service.getOwnedBy(currentUser.subject(), id));
+        return AccountResponse.from(service.getOwnedBy(currentUser.requireRole(Role.CUSTOMER), id));
     }
 }

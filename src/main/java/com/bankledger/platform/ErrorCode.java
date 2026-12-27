@@ -7,7 +7,11 @@ public enum ErrorCode {
 
     VALIDATION_FAILED(HttpStatus.BAD_REQUEST, "The request is not valid"),
     UNAUTHENTICATED(HttpStatus.UNAUTHORIZED, "Login is required"),
-    ACCOUNT_NOT_FOUND(HttpStatus.NOT_FOUND, "Account not found");
+    FORBIDDEN(HttpStatus.FORBIDDEN, "Not allowed for your role"),
+    SELF_DEALING(HttpStatus.FORBIDDEN, "Not allowed on your own account"),
+    ACCOUNT_NOT_FOUND(HttpStatus.NOT_FOUND, "Account not found"),
+    INSUFFICIENT_FUNDS(HttpStatus.UNPROCESSABLE_CONTENT, "Not enough money"),
+    ACCOUNT_FROZEN(HttpStatus.UNPROCESSABLE_CONTENT, "Account is frozen");
 
     private final HttpStatus status;
     private final String title;
