@@ -417,3 +417,46 @@ a reason I gave myself; other reasons come from the design research.
 - **Chosen:** keep showing it
 - **Why:** freezing stops money from moving, and reading moves nothing.
 - **Trade-off:** none of note.
+
+### 67. Test admin in local mode (26 December)
+- **Choices:** wait for real login; accept `X-Test-User: admin`
+- **Chosen:** accept the header, only in local mode
+- **Why:** reconciliation can be used and tested now, and customers and tellers stay locked out.
+- **Trade-off:** temporary code, removed in step 6.
+
+### 68. Reconciliation reports problems but never repairs them (26 December)
+- **Choices:** correct wrong balances automatically; only report
+- **Chosen:** only report, with a count for each check
+- **Why:** a wrong number is a sign of a bug. Correcting it quietly would hide the cause.
+- **Trade-off:** a person must investigate, and the counts do not say which account is wrong.
+
+### 69. All four checks see the same moment (26 December)
+- **Choices:** each check reads the latest data; one snapshot for all
+- **Chosen:** one snapshot, using `REPEATABLE READ`
+- **Why:** a payment saved between two checks could otherwise look like an error.
+- **Trade-off:** no test proves this yet. Step 4 should run reconciliation during transfers.
+
+### 70. The report counts problems and still answers 200 (26 December)
+- **Choices:** an error status when the ledger is wrong; 200 with `balanced: false`
+- **Chosen:** 200
+- **Why:** the check itself worked, and the counts are the answer.
+- **Trade-off:** monitoring must read `balanced`, not only the status.
+
+### 71. Damaged ledgers are tested inside a rollback (26 December)
+- **Choices:** save bad data in a separate database; damage, check and roll back
+- **Chosen:** roll back
+- **Why:** the database refuses unbalanced entries only at commit, so bad data can exist until
+  then, and nothing wrong is ever saved.
+- **Trade-off:** the checks run inside the test's transaction, not their own.
+
+### 72. Every payment test ends with reconciliation (26 December)
+- **Choices:** keep the smaller balance check; use the real report
+- **Chosen:** the real report
+- **Why:** it checks all four rules, not one.
+- **Trade-off:** one real mistake can make many later tests fail, because history stays.
+
+### 73. Swagger UI comes at the end of step 6 (26 December)
+- **Choices:** now; at the end of step 6; step 8
+- **Chosen:** the end of step 6
+- **Why:** the design includes it but gave it no step. After login works, it is set up only once.
+- **Trade-off:** requests are typed by hand until then.

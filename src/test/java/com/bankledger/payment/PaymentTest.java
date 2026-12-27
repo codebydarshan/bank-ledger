@@ -1,7 +1,5 @@
 package com.bankledger.payment;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -36,14 +34,10 @@ abstract class PaymentTest extends DatabaseTest {
     }
 
     @AfterEach
-    void everyBalanceMatchesTheLedger() {
-        assertThat(jdbc.sql("""
-                SELECT count(*) FROM accounts a
-                WHERE a.kind = 'CUSTOMER' AND a.balance_cents <> (
-                    SELECT coalesce(sum(CASE l.direction WHEN 'CREDIT' THEN l.amount_cents
-                                                         ELSE -l.amount_cents END), 0)
-                    FROM ledger_entries l WHERE l.account_id = a.id)
-                """).query(Long.class).single()).isZero();
+    void ledgerStillReconciles() {
+        client.get().uri("/api/v1/admin/reconciliation").header("X-Test-User", "admin").exchange()
+                .expectStatus().isOk()
+                .expectBody().jsonPath("$.balanced").isEqualTo(true);
     }
 
     RestTestClient.ResponseSpec post(String path, String testUser, String body) {

@@ -5,8 +5,9 @@ retries and crashes. Built with Java 21, Spring Boot and PostgreSQL.
 
 This is a learning project. A real company should usually adopt an existing ledger.
 
-**Status:** in progress. You can open and read accounts, deposit, withdraw, transfer
-and view an account's history. Real login is not built yet, and simultaneous requests on one account are not safe yet.
+**Status:** in progress. You can open and read accounts, deposit, withdraw, transfer, view an
+account's history and check that the whole ledger adds up. Real login is not built yet, and
+simultaneous requests on one account are not safe yet.
 
 ## Run it
 
@@ -30,8 +31,8 @@ You need Java 21 and Docker. Run these from the project folder.
    ./mvnw spring-boot:run "-Dspring-boot.run.profiles=local"
    ```
 
-   Local mode replaces login with a test customer, or a test teller when a request has the
-   header `X-Test-User: teller`. It accepts connections only from your own computer. Without
+   Local mode replaces login with a test customer, or a test teller or admin when a request has
+   the header `X-Test-User: teller` or `X-Test-User: admin`. It accepts connections only from your own computer. Without
    local mode, these requests are refused with 401.
 
 4. Open http://localhost:8080/actuator/health. It should show `"status":"UP"`.
@@ -80,6 +81,18 @@ You need Java 21 and Docker. Run these from the project folder.
 8. See an account's history, newest first, at `/api/v1/accounts/ID/entries`. Add `?limit=50` to
    change the number of lines (1 to 100, default 20). For older lines, add `before=` with the
    `id` of the last line you received.
+
+9. As an admin, check that the whole ledger adds up. `balanced` should be `true`:
+
+   ```
+   curl -H "X-Test-User: admin" http://localhost:8080/api/v1/admin/reconciliation
+   ```
+
+   In Windows PowerShell:
+
+   ```
+   Invoke-RestMethod http://localhost:8080/api/v1/admin/reconciliation -Headers @{'X-Test-User'='admin'}
+   ```
 
 Set the passwords before the first start. PostgreSQL reads them only when it creates its
 storage, so changing `.env` later does not change them.

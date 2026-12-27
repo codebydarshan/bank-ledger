@@ -11,8 +11,8 @@ import org.springframework.context.annotation.Profile;
 class TemporaryUserConfiguration {
 
     /**
-     * Only with the "local" profile: a test customer, or a test teller when the request has
-     * the header "X-Test-User: teller".
+     * Only with the "local" profile: a test customer, or a test teller or admin when the
+     * request has the header "X-Test-User: teller" or "X-Test-User: admin".
      */
     @Bean
     @Profile("local")
@@ -27,6 +27,9 @@ class TemporaryUserConfiguration {
             } else if (header.equals("teller")) {
                 role = Role.TELLER;
                 subject = "local-test-teller";
+            } else if (header.equals("admin")) {
+                role = Role.ADMIN;
+                subject = "local-test-admin";
             } else {
                 throw new ApiException(ErrorCode.UNAUTHENTICATED, "Unknown X-Test-User.");
             }

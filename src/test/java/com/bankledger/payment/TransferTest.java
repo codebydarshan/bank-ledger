@@ -71,8 +71,8 @@ class TransferTest extends PaymentTest {
 
     @Test
     void unknownUserIsRefused() {
-        expectNothingMoved(post("transfers", "admin", body(idOf(mine), bobs, "100")), 401, "UNAUTHENTICATED");
-        expectRefused(view(UUID.randomUUID(), "admin"), 401, "UNAUTHENTICATED");
+        expectNothingMoved(post("transfers", "stranger", body(idOf(mine), bobs, "100")), 401, "UNAUTHENTICATED");
+        expectRefused(view(UUID.randomUUID(), "stranger"), 401, "UNAUTHENTICATED");
     }
 
     @Test

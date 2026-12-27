@@ -124,7 +124,7 @@ class HistoryTest extends PaymentTest {
     @Test
     void tellerAndUnknownUserAreRefused() {
         expectRefused(get(idOf(mine), "", "teller"), 403, "FORBIDDEN");
-        expectRefused(get(idOf(mine), "", "admin"), 401, "UNAUTHENTICATED");
+        expectRefused(get(idOf(mine), "", "stranger"), 401, "UNAUTHENTICATED");
     }
 
     private List<EntryResponse> history(String query) {

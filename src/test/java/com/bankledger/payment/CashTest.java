@@ -73,7 +73,7 @@ class CashTest extends PaymentTest {
 
     @Test
     void unknownTestUserIsRefused() {
-        expectRefused(post("deposits", "admin", body(account, 100)), 401, "UNAUTHENTICATED");
+        expectRefused(post("deposits", "stranger", body(account, 100)), 401, "UNAUTHENTICATED");
     }
 
     @ParameterizedTest
