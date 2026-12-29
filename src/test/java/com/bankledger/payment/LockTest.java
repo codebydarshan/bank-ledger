@@ -10,13 +10,17 @@ import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** The test holds a lock itself, so nothing here depends on lucky timing. */
+@ExtendWith(OutputCaptureExtension.class)
 class LockTest extends PaymentTest {
 
     private static final String ME = "local-test-user";
@@ -78,8 +82,7 @@ class LockTest extends PaymentTest {
 
     /** The test locks in the wrong order on purpose, so PostgreSQL has to cancel the transfer. */
     @Test
-    void transferSucceedsAfterARealDeadlock() throws Exception {
-        long before = deadlocks();
+    void transferSucceedsAfterARealDeadlock(CapturedOutput log) throws Exception {
         var reply = transaction.execute(status -> {
             lock(higher);
             var sent = CompletableFuture.supplyAsync(() -> transfer(lower, higher));
@@ -92,10 +95,8 @@ class LockTest extends PaymentTest {
         assertThat(balance(lower)).isEqualTo(9900);
         assertThat(balance(higher)).isEqualTo(10_100);
         assertThat(countLines(higher)).isEqualTo(2);
-        for (int i = 0; i < 100 && deadlocks() == before; i++) {
-            pause();
-        }
-        assertThat(deadlocks()).as("PostgreSQL's deadlock counter").isGreaterThan(before);
+        // Not PostgreSQL's own deadlock counter: it is updated with a delay.
+        assertThat(log).containsOnlyOnce("Deadlock on attempt 1 of 3");
     }
 
     private RestTestClient.ResponseSpec transfer(String from, String to) {
@@ -118,11 +119,6 @@ class LockTest extends PaymentTest {
             assertThat(System.nanoTime()).as("the transfer should be waiting for a lock").isLessThan(deadline);
             pause();
         }
-    }
-
-    private long deadlocks() {
-        return asOwner().sql("SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()")
-                .query(Long.class).single();
     }
 
     private static void pause() {

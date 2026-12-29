@@ -607,3 +607,29 @@ cent, with no deadlocks in 10,000 transfers.
 - **Chosen:** the same: no permission for the service, and a trigger that also stops the owner
 - **Why:** a record that can be edited proves nothing.
 - **Trade-off:** the table keeps growing, and user IDs in it stay. Real banks set a time limit.
+
+### 94. The database decides which copy is first (27 December)
+- **Choices:** look for the key in Java, then add it; let the unique rule in the database decide
+- **Chosen:** the database
+- **Why:** 50 copies can all look at the same moment and all find nothing. Only one can insert.
+- **Trade-off:** the other copies wait for the first to finish, holding database connections.
+
+Results for 50 identical $1 transfers at once, 10 runs:
+
+| | Transfers made | Money moved |
+| --- | --- | --- |
+| Without the unique rule | 50 in every run | $50 |
+| With it | 1 in every run | $1 |
+
+### 95. Known risks are written down before they are solved (27 December)
+- **Choices:** fix everything now; keep risks in mind; write them down with a time to decide
+- **Chosen:** write them down. The README lists the limits that affect users
+- **Why:** an honest limit is safer than one nobody mentions, and the schedule stays realistic.
+- **Trade-off:** some risks remain in version 1.
+
+### 96. The deadlock test reads the service's log (27 December)
+- **Choices:** wait longer for PostgreSQL's deadlock counter; check the service's own log message
+- **Chosen:** the log message
+- **Why:** the counter is updated with a delay, and a build failed on GitHub because of it. The
+  message is always written before the reply, so no waiting is needed.
+- **Trade-off:** the test must change if the message changes.

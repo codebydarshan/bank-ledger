@@ -8,6 +8,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 import java.util.concurrent.Callable;
@@ -19,7 +20,10 @@ import java.util.stream.Stream;
 
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+
+import tools.jackson.databind.json.JsonMapper;
 
 /** Sends real requests from many threads that all start together. */
 class ConcurrencyTest extends PaymentTest {
@@ -29,6 +33,8 @@ class ConcurrencyTest extends PaymentTest {
 
     @Value("${local.server.port}")
     private int port;
+    @Autowired
+    private JsonMapper json;
 
     private final HttpClient http = HttpClient.newHttpClient();
 
@@ -104,6 +110,58 @@ class ConcurrencyTest extends PaymentTest {
         assertThat(reports).hasSizeGreaterThan(5).allMatch(report -> report.contains("\"balanced\":true"));
     }
 
+    /** The goal of step 5: 50 copies of one request at once move the money once. */
+    @RepeatedTest(10)
+    void fiftyIdenticalTransfersMoveMoneyOnce() throws Exception {
+        String mine = saveAccountOwnedBy(ME);
+        String bobs = saveAccountOwnedBy("bob");
+        deposit(mine, 10_000);
+
+        // $1 each, so all 50 would succeed if they were not recognised as copies.
+        var replies = replies(50, Collections.nCopies(50, transfer(mine, bobs, 100)));
+
+        assertSoftly(softly -> {
+            softly.assertThat(replies).as("statuses").extracting(HttpResponse::statusCode).containsOnly(201);
+            softly.assertThat(replies.stream().map(reply -> json.readTree(reply.body())).distinct())
+                    .as("different replies").hasSize(1);
+            softly.assertThat(replies.stream().filter(ConcurrencyTest::isReplay)).as("replays").hasSize(49);
+            softly.assertThat(balance(mine)).as("my balance").isEqualTo(9900);
+            softly.assertThat(countLines(bobs)).as("transfers").isEqualTo(1);
+            softly.assertThat(countAudits("TRANSFER_POSTED", bobs)).as("audit records").isEqualTo(1);
+        });
+    }
+
+    @Test
+    void fiftyIdenticalRefusalsAreDecidedOnce() throws Exception {
+        String mine = saveAccountOwnedBy(ME);
+        String bobs = saveAccountOwnedBy("bob");
+
+        var replies = replies(50, Collections.nCopies(50, transfer(mine, bobs, 100)));
+
+        assertThat(replies).extracting(HttpResponse::statusCode).containsOnly(422);
+        assertThat(replies).allMatch(reply -> reply.body().contains("INSUFFICIENT_FUNDS"));
+        assertThat(replies.stream().filter(ConcurrencyTest::isReplay)).hasSize(49);
+        assertThat(jdbc.sql("SELECT count(*) FROM audit_log WHERE action = 'TRANSFER_REJECTED' AND target_id = ?")
+                .param(idOf(mine)).query(Long.class).single()).isEqualTo(1);
+    }
+
+    private static boolean isReplay(HttpResponse<String> reply) {
+        return reply.headers().firstValue("Idempotent-Replayed").isPresent();
+    }
+
+    private long countAudits(String action, String number) {
+        return jdbc.sql("""
+                SELECT count(*) FROM audit_log g JOIN ledger_entries l ON l.journal_entry_id::text = g.target_id
+                WHERE g.action = ? AND l.account_id = CAST(? AS uuid)
+                """).params(action, idOf(number)).query(Long.class).single();
+    }
+
+    private HttpRequest transfer(String from, String to, long cents) {
+        return request("transfers", null, """
+                {"sourceAccountId": "%s", "destinationAccountNumber": "%s", "amountCents": %d}
+                """.formatted(idOf(from), to, cents));
+    }
+
     private List<String> twentyAccountsWith100Dollars() {
         List<String> accounts = new ArrayList<>();
         for (int i = 0; i < 20; i++) {
@@ -150,22 +208,26 @@ class ConcurrencyTest extends PaymentTest {
 
     /** Sends the requests from several threads that start at the same moment. Returns the HTTP statuses. */
     private List<Integer> sendTogether(int threads, List<HttpRequest> requests) throws Exception {
+        return replies(threads, requests).stream().map(HttpResponse::statusCode).toList();
+    }
+
+    private List<HttpResponse<String>> replies(int threads, List<HttpRequest> requests) throws Exception {
         CountDownLatch start = new CountDownLatch(1);
         try (var pool = Executors.newFixedThreadPool(threads)) {
-            List<Future<Integer>> replies = new ArrayList<>();
+            List<Future<HttpResponse<String>>> waiting = new ArrayList<>();
             for (HttpRequest request : requests) {
-                Callable<Integer> send = () -> {
+                Callable<HttpResponse<String>> send = () -> {
                     start.await();
-                    return http.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
+                    return http.send(request, HttpResponse.BodyHandlers.ofString());
                 };
-                replies.add(pool.submit(send));
+                waiting.add(pool.submit(send));
             }
             start.countDown();
-            List<Integer> statuses = new ArrayList<>();
-            for (Future<Integer> reply : replies) {
-                statuses.add(reply.get());
+            List<HttpResponse<String>> replies = new ArrayList<>();
+            for (Future<HttpResponse<String>> reply : waiting) {
+                replies.add(reply.get());
             }
-            return statuses;
+            return replies;
         }
     }
 }

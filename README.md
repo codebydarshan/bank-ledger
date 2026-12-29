@@ -114,6 +114,18 @@ storage, so changing `.env` later does not change them.
 
 The tests start their own temporary PostgreSQL in Docker and do not use your local database.
 
+## Known limits
+
+- Local mode uses test users. Real login and rate limits are not built yet.
+- History cannot be changed by the service, but this is not tamper-proof: a database owner can
+  still remove the triggers.
+- Payments on one account run one at a time.
+- A caller must keep its `Idempotency-Key` until it gets a reply. A retry with a new key counts as
+  a new payment.
+- Attempts to use another person's account are refused, but not recorded.
+- Reconciliation runs only when an admin asks for it, and does not say which account is wrong.
+- There are no automatic backups yet.
+
 ## Design decisions
 
 See [docs/DECISIONS.md](docs/DECISIONS.md).
