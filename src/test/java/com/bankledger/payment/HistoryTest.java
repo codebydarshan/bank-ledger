@@ -7,6 +7,7 @@ import java.util.UUID;
 
 import com.bankledger.payment.HistoryController.EntryResponse;
 import com.bankledger.posting.Money;
+import com.bankledger.TestLogin;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -135,9 +136,7 @@ class HistoryTest extends PaymentTest {
 
     private RestTestClient.ResponseSpec get(String accountId, String query, String testUser) {
         var request = client.get().uri("/api/v1/accounts/" + accountId + "/entries" + query);
-        if (testUser != null) {
-            request.header("X-Test-User", testUser);
-        }
+        request.header("Authorization", TestLogin.as(testUser));
         return request.exchange();
     }
 }

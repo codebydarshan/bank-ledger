@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.UUID;
 
 import com.bankledger.DatabaseTest;
+import com.bankledger.TestLogin;
 import com.bankledger.account.AccountController.AccountResponse;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -17,11 +18,9 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
 /** Every request here comes from local-test-user. */
-@ActiveProfiles("local")
 class ReadAccountsTest extends DatabaseTest {
 
     private static final String ME = "local-test-user";
@@ -36,7 +35,8 @@ class ReadAccountsTest extends DatabaseTest {
 
     @BeforeEach
     void connect() {
-        client = RestTestClient.bindToServer().baseUrl("http://127.0.0.1:" + port).build();
+        client = RestTestClient.bindToServer().baseUrl("http://127.0.0.1:" + port)
+                .defaultHeader("Authorization", TestLogin.as(null)).build();
     }
 
     @Test

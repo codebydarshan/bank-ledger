@@ -1,4 +1,0 @@
-# Used only with the "local" profile, which has a test user instead of real login.
-server:
-  # Only this computer can connect.
-  address: 127.0.0.1

@@ -46,12 +46,16 @@ public abstract class DatabaseTest {
         POSTGRES.start();
     }
 
+    private static final String TEST_KEYS = TestLogin.publishKey();
+
     // These values replace the ones from .env, so tests never touch the local database.
     @DynamicPropertySource
     static void useTestDatabase(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
         registry.add("LEDGER_OWNER_PASSWORD", () -> OWNER_PASSWORD);
         registry.add("LEDGER_APP_PASSWORD", () -> APP_PASSWORD);
+        registry.add("spring.security.oauth2.resourceserver.jwt.jwk-set-uri",
+                () -> "${test.jwk-set-uri:" + TEST_KEYS + "}");
     }
 
     /** Tests that call a service directly need the ID that a real request gets from the filter. */

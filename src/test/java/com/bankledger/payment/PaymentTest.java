@@ -4,6 +4,7 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 import com.bankledger.DatabaseTest;
+import com.bankledger.TestLogin;
 import com.bankledger.idempotency.IdempotentRequest;
 import com.bankledger.posting.Money;
 
@@ -13,11 +14,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
 /** Shared tools for tests that move money. */
-@ActiveProfiles("local")
 abstract class PaymentTest extends DatabaseTest {
 
     @Value("${local.server.port}")
@@ -31,12 +30,13 @@ abstract class PaymentTest extends DatabaseTest {
 
     @BeforeEach
     void connect() {
-        client = RestTestClient.bindToServer().baseUrl("http://127.0.0.1:" + port).build();
+        client = RestTestClient.bindToServer().baseUrl("http://127.0.0.1:" + port)
+                .defaultHeader("Authorization", TestLogin.as(null)).build();
     }
 
     @AfterEach
     void ledgerStillReconciles() {
-        client.get().uri("/api/v1/admin/reconciliation").header("X-Test-User", "admin").exchange()
+        client.get().uri("/api/v1/admin/reconciliation").header("Authorization", TestLogin.as("admin")).exchange()
                 .expectStatus().isOk()
                 .expectBody().jsonPath("$.balanced").isEqualTo(true);
     }
@@ -51,9 +51,7 @@ abstract class PaymentTest extends DatabaseTest {
         if (key != null) {
             request.header("Idempotency-Key", key);
         }
-        if (testUser != null) {
-            request.header("X-Test-User", testUser);
-        }
+        request.header("Authorization", TestLogin.as(testUser));
         return request.body(body).exchange();
     }
 

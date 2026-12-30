@@ -29,6 +29,9 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         if (code == ErrorCode.BUSY) {
             headers.set(HttpHeaders.RETRY_AFTER, "1");
         }
+        if (code == ErrorCode.UNAUTHENTICATED) {
+            headers.set(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
+        }
         return ResponseEntity.status(code.status()).headers(headers)
                 .body(problem(code.status(), code.name(), code.title(), e.getMessage()));
     }

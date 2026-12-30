@@ -9,6 +9,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 
 import com.bankledger.DatabaseTest;
+import com.bankledger.TestLogin;
 import com.bankledger.reconciliation.ReconciliationService.Report;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -19,7 +20,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.JdbcTransactionManager;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -27,7 +27,6 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Damages the ledger inside a transaction, runs the checks there, then rolls back. The database's
  * own balance rule never runs, because it waits for a commit.
  */
-@ActiveProfiles("local")
 class ReconciliationTest extends DatabaseTest {
 
     private static final UUID SETTLEMENT = UUID.fromString("00000000-0000-0000-0000-000000000001");
@@ -184,9 +183,7 @@ class ReconciliationTest extends DatabaseTest {
 
     private RestTestClient.ResponseSpec get(String testUser) {
         var request = client.get().uri("/api/v1/admin/reconciliation");
-        if (testUser != null) {
-            request.header("X-Test-User", testUser);
-        }
+        request.header("Authorization", TestLogin.as(testUser));
         return request.exchange();
     }
 

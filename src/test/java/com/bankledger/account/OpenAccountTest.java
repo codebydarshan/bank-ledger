@@ -3,6 +3,7 @@ package com.bankledger.account;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bankledger.DatabaseTest;
+import com.bankledger.TestLogin;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -12,10 +13,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
-@ActiveProfiles("local")
 class OpenAccountTest extends DatabaseTest {
 
     @Value("${local.server.port}")
@@ -28,7 +27,8 @@ class OpenAccountTest extends DatabaseTest {
 
     @BeforeEach
     void connect() {
-        client = RestTestClient.bindToServer().baseUrl("http://127.0.0.1:" + port).build();
+        client = RestTestClient.bindToServer().baseUrl("http://127.0.0.1:" + port)
+                .defaultHeader("Authorization", TestLogin.as(null)).build();
     }
 
     @ParameterizedTest

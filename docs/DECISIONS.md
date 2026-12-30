@@ -667,3 +667,36 @@ Results for 50 identical $1 transfers at once, 10 runs:
 - **Chosen:** 5 minutes, with the audience `bank-ledger-api`
 - **Why:** a stolen token is soon useless, and a token made for another program can be refused.
 - **Trade-off:** callers must fetch a new token often.
+
+### 102. Every address is closed unless it is opened on purpose (30 December)
+- **Choices:** list the addresses that need login; list the ones that do not
+- **Chosen:** only the health check is public. Everything else needs a token
+- **Why:** a forgotten new address is then closed, not open.
+- **Trade-off:** even a mistyped address answers 401 without a token.
+
+### 103. The pretend users are gone (30 December)
+- **Choices:** keep `X-Test-User` for local work; remove it and local mode
+- **Chosen:** remove both. The service now listens only on this computer by default
+- **Why:** a second way in could one day be left on by mistake.
+- **Trade-off:** trying things by hand needs a token. Accounts opened by the old pretend user stay
+  in local databases, but nobody can open them.
+
+### 104. Tests sign their own tokens (30 December)
+- **Choices:** start Keycloak in the tests; switch the token checks off; sign tokens with a test key
+- **Chosen:** a test key, checked by the same code and settings as real tokens
+- **Why:** it is fast, and it also allows forged, expired and wrong tokens to be tested.
+- **Trade-off:** a change in Keycloak itself is not noticed. It was tried by hand once.
+
+### 105. A test finds all endpoints by itself (30 December)
+- **Choices:** a list written by hand; ask Spring for every endpoint
+- **Chosen:** ask Spring, then try each without a token, with a forged one and without a role
+- **Why:** a new endpoint without a role check fails the build.
+- **Trade-off:** which role is right for each endpoint is still a list written by hand.
+
+### 106. If Keycloak cannot be reached, tokens are refused with 500 (30 December)
+- **Choices:** trust the token anyway; 401; 500
+- **Chosen:** 500, with the usual error format
+- **Why:** an unchecked token must never be trusted, and 401 would tell the caller to log in again,
+  which would not help.
+- **Trade-off:** the service depends on Keycloak. It keeps the public keys for a while, so a short
+  outage is often not noticed.

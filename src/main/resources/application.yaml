@@ -1,3 +1,7 @@
+server:
+  # Only this computer can connect.
+  address: 127.0.0.1
+
 spring:
   application:
     name: bank-ledger
@@ -20,6 +24,15 @@ spring:
     # Only migrations use the user that can change tables.
     user: ledger_owner
     password: ${LEDGER_OWNER_PASSWORD}
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # Accept only tokens from this issuer, meant for this service.
+          issuer-uri: http://localhost:8081/realms/bankledger
+          audiences: bank-ledger-api
+          # The public keys that prove a token is real. Fetched when the first token arrives.
+          jwk-set-uri: ${spring.security.oauth2.resourceserver.jwt.issuer-uri}/protocol/openid-connect/certs
   jpa:
     open-in-view: false
     hibernate:

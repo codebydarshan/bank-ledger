@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.UUID;
 
+import com.bankledger.TestLogin;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -193,9 +195,7 @@ class TransferTest extends PaymentTest {
 
     private RestTestClient.ResponseSpec view(UUID id, String testUser) {
         var request = client.get().uri("/api/v1/transfers/" + id);
-        if (testUser != null) {
-            request.header("X-Test-User", testUser);
-        }
+        request.header("Authorization", TestLogin.as(testUser));
         return request.exchange();
     }
 

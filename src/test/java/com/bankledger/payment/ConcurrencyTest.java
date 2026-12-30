@@ -18,6 +18,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.stream.Stream;
 
+import com.bankledger.TestLogin;
+
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -92,7 +94,7 @@ class ConcurrencyTest extends PaymentTest {
         List<HttpRequest> transfers = thousandTransfers(twentyAccountsWith100Dollars(), System.nanoTime());
         HttpRequest reconcile = HttpRequest.newBuilder(
                 URI.create("http://127.0.0.1:" + port + "/api/v1/admin/reconciliation"))
-                .header("X-Test-User", "admin").build();
+                .header("Authorization", TestLogin.as("admin")).build();
 
         CompletableFuture<List<Integer>> running = CompletableFuture.supplyAsync(() -> {
             try {
@@ -200,9 +202,7 @@ class ConcurrencyTest extends PaymentTest {
                 .header("Content-Type", "application/json")
                 .header("Idempotency-Key", newKey())
                 .POST(HttpRequest.BodyPublishers.ofString(body));
-        if (testUser != null) {
-            request.header("X-Test-User", testUser);
-        }
+        request.header("Authorization", TestLogin.as(testUser));
         return request.build();
     }
 

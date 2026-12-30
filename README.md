@@ -7,7 +7,7 @@ This is a learning project. A real company should usually adopt an existing ledg
 
 **Status:** in progress. You can open and read accounts, deposit, withdraw, transfer, view an
 account's history and check that the whole ledger adds up. Simultaneous and
-repeated requests are safe. Real login is not built yet.
+repeated requests are safe, and every request needs a login. Rate limits are not built yet.
 
 ## Run it
 
@@ -25,93 +25,76 @@ You need Java 21 and Docker. Run these from the project folder.
    docker compose up -d --wait
    ```
 
-3. Start the service in local mode. On Windows use `.\mvnw.cmd` instead of `./mvnw`:
+3. Start the service. On Windows use `.\mvnw.cmd` instead of `./mvnw`:
 
    ```
-   ./mvnw spring-boot:run "-Dspring-boot.run.profiles=local"
+   ./mvnw spring-boot:run
    ```
 
-   Local mode replaces login with a test customer, or a test teller or admin when a request has
-   the header `X-Test-User: teller` or `X-Test-User: admin`. It accepts connections only from your own computer. Without
-   local mode, these requests are refused with 401.
+   It accepts connections only from your own computer.
 
 4. Open http://localhost:8080/actuator/health. It should show `"status":"UP"`.
 
-5. Open an account:
+## Try it
 
-   ```
-   curl -H "Content-Type: application/json" -d '{"type":"CHEQUING"}' http://localhost:8080/api/v1/accounts
-   ```
+Every request needs a login token. The test users are `alice` and `bob` (customers), `tina`
+(teller) and `adam` (admin). They share the password `KEYCLOAK_TEST_USER_PASSWORD` from `.env`.
+Tokens last 5 minutes, so these examples fetch a new one for each request.
 
-   In Windows PowerShell:
+In Windows PowerShell, from the project folder, paste this once in each new window:
 
-   ```
-   Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/v1/accounts -ContentType 'application/json' -Body '{"type":"CHEQUING"}'
-   ```
+```powershell
+$url = 'http://localhost:8080/api/v1'
+function Get-Login($user) {
+    $password = (Select-String '^KEYCLOAK_TEST_USER_PASSWORD=(.*)' .env).Matches.Groups[1].Value
+    $login = @{ grant_type = 'password'; client_id = 'bankledger-practice'; username = $user; password = $password }
+    $reply = Invoke-RestMethod -Method Post -Uri http://localhost:8081/realms/bankledger/protocol/openid-connect/token -Body $login
+    @{ Authorization = "Bearer $($reply.access_token)"; 'Idempotency-Key' = (New-Guid).Guid }
+}
+```
 
-6. Deposit $50.00 as a teller, using the account number from step 5. Amounts are in cents.
-   Every payment needs an `Idempotency-Key`: 16 to 64 letters, digits or hyphens. Use a new one
-   for each payment. If you repeat a request with the same key, you get the first reply again and
-   no more money moves:
+Then open two accounts, deposit $100.00 as the teller, send $40.00 from Alice to Bob, and check
+the ledger as the admin. Amounts are in cents:
 
-   ```
-   curl -H "X-Test-User: teller" -H "Idempotency-Key: my-first-deposit-1" -H "Content-Type: application/json" -d '{"accountNumber":"PASTE_NUMBER","amountCents":5000}' http://localhost:8080/api/v1/deposits
-   ```
+```powershell
+$a = Invoke-RestMethod -Method Post -Uri $url/accounts -Headers (Get-Login alice) -ContentType 'application/json' -Body '{"type":"CHEQUING"}'
+$b = Invoke-RestMethod -Method Post -Uri $url/accounts -Headers (Get-Login bob) -ContentType 'application/json' -Body '{"type":"CHEQUING"}'
+$cash = @{ accountNumber = $a.accountNumber; amountCents = 10000 } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri $url/deposits -Headers (Get-Login tina) -ContentType 'application/json' -Body $cash
+$send = @{ sourceAccountId = $a.id; destinationAccountNumber = $b.accountNumber; amountCents = 4000 } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri $url/transfers -Headers (Get-Login alice) -ContentType 'application/json' -Body $send
+Invoke-RestMethod $url/accounts/$($a.id)/entries -Headers (Get-Login alice)
+Invoke-RestMethod $url/admin/reconciliation -Headers (Get-Login adam)
+```
 
-   In Windows PowerShell:
+With curl, fetch a token and send it like this:
 
-   ```
-   Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/v1/deposits -Headers @{'X-Test-User'='teller'; 'Idempotency-Key'=(New-Guid).Guid} -ContentType 'application/json' -Body '{"accountNumber":"PASTE_NUMBER","amountCents":5000}'
-   ```
+```
+curl -d grant_type=password -d client_id=bankledger-practice -d username=alice --data-urlencode "password=PASTE_PASSWORD" http://localhost:8081/realms/bankledger/protocol/openid-connect/token
+curl -H "Authorization: Bearer PASTE_TOKEN" http://localhost:8080/api/v1/accounts
+```
 
-   Use `/withdrawals` in the same way to take money out.
+| Request | Role | What it does |
+| --- | --- | --- |
+| `POST /accounts` | customer | Opens an account: `type` is `CHEQUING` or `SAVINGS` |
+| `GET /accounts`, `/accounts/ID` | customer | Shows your own accounts |
+| `GET /accounts/ID/entries` | customer | History, newest first. `limit` is 1 to 100. For older lines, send the last `id` as `before` |
+| `POST /transfers` | customer | Sends money |
+| `GET /transfers/ID` | customer | Shows a transfer to its sender or receiver |
+| `POST /deposits`, `/withdrawals` | teller | Moves cash |
+| `GET /admin/reconciliation` | admin | Checks that the whole ledger adds up |
 
-7. Open a second account as in step 5, then send it $20.00. Use the `id` of the first account
-   and the `accountNumber` of the second:
+All addresses start with `/api/v1`. Every payment needs an `Idempotency-Key`: 16 to 64 letters,
+digits or hyphens, new for each payment. If you repeat a request with the same key, you get the
+first reply again and no more money moves.
 
-   ```
-   curl -H "Idempotency-Key: my-first-transfer-1" -H "Content-Type: application/json" -d '{"sourceAccountId":"PASTE_ID","destinationAccountNumber":"PASTE_NUMBER","amountCents":2000}' http://localhost:8080/api/v1/transfers
-   ```
+To see who did what, read the audit log from the database:
 
-   In Windows PowerShell:
+```
+docker compose exec postgres psql -U ledger_app -d bankledger -c "SELECT created_at, actor_subject, action, outcome, reason_code FROM audit_log ORDER BY id DESC LIMIT 10"
+```
 
-   ```
-   Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/v1/transfers -Headers @{'Idempotency-Key'=(New-Guid).Guid} -ContentType 'application/json' -Body '{"sourceAccountId":"PASTE_ID","destinationAccountNumber":"PASTE_NUMBER","amountCents":2000}'
-   ```
-
-   The reply contains the transfer's `id`. View it again at `/api/v1/transfers/ID`.
-
-8. See an account's history, newest first, at `/api/v1/accounts/ID/entries`. Add `?limit=50` to
-   change the number of lines (1 to 100, default 20). For older lines, add `before=` with the
-   `id` of the last line you received.
-
-9. As an admin, check that the whole ledger adds up. `balanced` should be `true`:
-
-   ```
-   curl -H "X-Test-User: admin" http://localhost:8080/api/v1/admin/reconciliation
-   ```
-
-   In Windows PowerShell:
-
-   ```
-   Invoke-RestMethod http://localhost:8080/api/v1/admin/reconciliation -Headers @{'X-Test-User'='admin'}
-   ```
-
-10. Try the login system. The service does not use it yet. The test users are `alice` and `bob`
-    (customers), `tina` (teller) and `adam` (admin). They share the password
-    `KEYCLOAK_TEST_USER_PASSWORD` from `.env`. This returns a token that is valid for 5 minutes:
-
-    ```
-    curl -d grant_type=password -d client_id=bankledger-practice -d username=alice --data-urlencode "password=PASTE_PASSWORD" http://localhost:8081/realms/bankledger/protocol/openid-connect/token
-    ```
-
-    Keycloak's own admin page is http://localhost:8081, with the user `keycloak-admin`.
-
-11. See who did what. The audit log has no web address yet, so read it from the database:
-
-    ```
-    docker compose exec postgres psql -U ledger_app -d bankledger -c "SELECT created_at, actor_subject, action, outcome, reason_code FROM audit_log ORDER BY id DESC LIMIT 10"
-    ```
+Keycloak's own admin page is http://localhost:8081, with the user `keycloak-admin`.
 
 Set the passwords before the first start. PostgreSQL reads them only when it creates its
 storage, so changing `.env` later does not change them. The same is true for Keycloak.
@@ -122,11 +105,13 @@ storage, so changing `.env` later does not change them. The same is true for Key
 ./mvnw verify
 ```
 
-The tests start their own temporary PostgreSQL in Docker and do not use your local database.
+The tests start their own temporary PostgreSQL in Docker and do not use your local database or Keycloak.
 
 ## Known limits
 
-- Local mode uses test users. Real login and rate limits are not built yet.
+- Keycloak runs in practice mode with test users. This setup must not be put on the internet.
+- There are no rate limits yet.
+- A token works until it expires, even after logging out or losing a role.
 - History cannot be changed by the service, but this is not tamper-proof: a database owner can
   still remove the triggers.
 - Payments on one account run one at a time.
