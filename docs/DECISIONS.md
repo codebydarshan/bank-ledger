@@ -633,3 +633,37 @@ Results for 50 identical $1 transfers at once, 10 runs:
 - **Why:** the counter is updated with a delay, and a build failed on GitHub because of it. The
   message is always written before the reply, so no waiting is needed.
 - **Trade-off:** the test must change if the message changes.
+
+### 97. Keycloak runs in Docker, for practice only (29 December)
+- **Choices:** a hosted login service; Keycloak with its own small storage; Keycloak in our
+  PostgreSQL
+- **Chosen:** Keycloak 26.8.4 in practice mode (`start-dev`) with its own storage
+- **Why:** it starts with one command and stays away from the bank's data.
+- **Trade-off:** not safe for the internet. Step 8 needs the production mode, HTTPS and a real
+  database. It also uses about 650 MB of memory.
+
+### 98. Login settings are in a file, passwords are not (29 December)
+- **Choices:** click the settings together by hand; keep them in a file
+- **Chosen:** `keycloak/bankledger-realm.json`, which takes the password from `.env`
+- **Why:** everyone gets the same setup, and changes can be reviewed.
+- **Trade-off:** the file is read only when the realm does not exist yet.
+
+### 99. Four test users with fixed IDs and one shared password (29 December)
+- **Choices:** new random IDs; fixed IDs. One password; one for each user
+- **Chosen:** fixed IDs and one shared password
+- **Why:** accounts belong to a user ID. With fixed IDs, resetting Keycloak does not leave
+  accounts without an owner. One password is enough for practice.
+- **Trade-off:** these users must never exist on a public server.
+
+### 100. A separate login client for the command line (29 December)
+- **Choices:** only browser login; also login by sending a user name and password
+- **Chosen:** the second, in its own client `bankledger-practice`
+- **Why:** requests can be tried from a terminal before the web page exists.
+- **Trade-off:** this kind of login is outdated, because the program sees the password. It must be
+  removed before going live.
+
+### 101. Tokens last 5 minutes and name who they are for (29 December)
+- **Choices:** long or short tokens; with or without an audience
+- **Chosen:** 5 minutes, with the audience `bank-ledger-api`
+- **Why:** a stolen token is soon useless, and a token made for another program can be refused.
+- **Trade-off:** callers must fetch a new token often.

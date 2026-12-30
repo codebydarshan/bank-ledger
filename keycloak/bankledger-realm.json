@@ -1,0 +1,86 @@
+{
+  "realm": "bankledger",
+  "enabled": true,
+  "displayName": "Bank ledger",
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "resetPasswordAllowed": false,
+  "bruteForceProtected": true,
+  "accessTokenLifespan": 300,
+  "roles": {
+    "realm": [
+      { "name": "CUSTOMER", "description": "Opens accounts and transfers money" },
+      { "name": "TELLER", "description": "Deposits and withdraws cash" },
+      { "name": "ADMIN", "description": "Freezes accounts and checks the ledger" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "bankledger-practice",
+      "name": "Command line, for local practice only",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "protocolMappers": [
+        {
+          "name": "bank-ledger-api audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "bank-ledger-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "id": "a11ce000-0000-4000-8000-000000000001",
+      "username": "alice",
+      "firstName": "Alice",
+      "lastName": "Customer",
+      "email": "alice@example.com",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "${KEYCLOAK_TEST_USER_PASSWORD}" }],
+      "realmRoles": ["CUSTOMER"]
+    },
+    {
+      "id": "b0b00000-0000-4000-8000-000000000002",
+      "username": "bob",
+      "firstName": "Bob",
+      "lastName": "Customer",
+      "email": "bob@example.com",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "${KEYCLOAK_TEST_USER_PASSWORD}" }],
+      "realmRoles": ["CUSTOMER"]
+    },
+    {
+      "id": "7e11e000-0000-4000-8000-000000000003",
+      "username": "tina",
+      "firstName": "Tina",
+      "lastName": "Teller",
+      "email": "tina@example.com",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "${KEYCLOAK_TEST_USER_PASSWORD}" }],
+      "realmRoles": ["TELLER"]
+    },
+    {
+      "id": "ad000000-0000-4000-8000-000000000004",
+      "username": "adam",
+      "firstName": "Adam",
+      "lastName": "Admin",
+      "email": "adam@example.com",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "${KEYCLOAK_TEST_USER_PASSWORD}" }],
+      "realmRoles": ["ADMIN"]
+    }
+  ]
+}

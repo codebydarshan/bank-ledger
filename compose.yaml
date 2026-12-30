@@ -22,5 +22,33 @@ services:
       timeout: 3s
       retries: 10
 
+  # The login system. "start-dev" is for practice on this computer only.
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.4
+    command: start-dev --import-realm
+    environment:
+      # Tokens name this address as their issuer, so it must be the same for everyone.
+      KC_HOSTNAME: http://localhost:8081
+      KC_HEALTH_ENABLED: "true"
+      # For Keycloak's own admin page. Created on the first start only.
+      KC_BOOTSTRAP_ADMIN_USERNAME: keycloak-admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set it in .env, see .env.example}
+      # Used in keycloak/bankledger-realm.json for all test users.
+      KEYCLOAK_TEST_USER_PASSWORD: ${KEYCLOAK_TEST_USER_PASSWORD:?set it in .env, see .env.example}
+    ports:
+      - "127.0.0.1:8081:8080"
+    volumes:
+      - keycloak-data:/opt/keycloak/data
+      # Read only when the realm does not exist yet.
+      - ./keycloak:/opt/keycloak/data/import:ro
+    mem_limit: 1g
+    healthcheck:
+      # The image has no curl, so this asks over a plain connection.
+      test: ["CMD", "bash", "-c", "{ printf 'HEAD /health/ready HTTP/1.0\\r\\n\\r\\n' >&0; grep 'HTTP/1.0 200'; } 0<>/dev/tcp/localhost/9000"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
 volumes:
   postgres-data:
+  keycloak-data:

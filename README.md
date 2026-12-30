@@ -13,13 +13,13 @@ repeated requests are safe. Real login is not built yet.
 
 You need Java 21 and Docker. Run these from the project folder.
 
-1. Copy the settings file, then replace the three passwords in `.env`:
+1. Copy the settings file, then replace the five passwords in `.env`:
 
    ```
    cp .env.example .env
    ```
 
-2. Start the database:
+2. Start the database and Keycloak, the login system. The first start downloads both:
 
    ```
    docker compose up -d --wait
@@ -97,14 +97,24 @@ You need Java 21 and Docker. Run these from the project folder.
    Invoke-RestMethod http://localhost:8080/api/v1/admin/reconciliation -Headers @{'X-Test-User'='admin'}
    ```
 
-10. See who did what. The audit log has no web address yet, so read it from the database:
+10. Try the login system. The service does not use it yet. The test users are `alice` and `bob`
+    (customers), `tina` (teller) and `adam` (admin). They share the password
+    `KEYCLOAK_TEST_USER_PASSWORD` from `.env`. This returns a token that is valid for 5 minutes:
+
+    ```
+    curl -d grant_type=password -d client_id=bankledger-practice -d username=alice --data-urlencode "password=PASTE_PASSWORD" http://localhost:8081/realms/bankledger/protocol/openid-connect/token
+    ```
+
+    Keycloak's own admin page is http://localhost:8081, with the user `keycloak-admin`.
+
+11. See who did what. The audit log has no web address yet, so read it from the database:
 
     ```
     docker compose exec postgres psql -U ledger_app -d bankledger -c "SELECT created_at, actor_subject, action, outcome, reason_code FROM audit_log ORDER BY id DESC LIMIT 10"
     ```
 
 Set the passwords before the first start. PostgreSQL reads them only when it creates its
-storage, so changing `.env` later does not change them.
+storage, so changing `.env` later does not change them. The same is true for Keycloak.
 
 ## Test it
 
