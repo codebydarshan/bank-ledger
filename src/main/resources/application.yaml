@@ -49,6 +49,12 @@ spring:
       enum:
         fail-on-numbers-for-enums: true
 
+bankledger:
+  rate-limit:
+    # For each user. A change is anything that is not a read, such as a payment.
+    reads-per-minute: 120
+    changes-per-minute: 30
+
 logging:
   pattern:
     correlation: "[%X{correlationId:-}] "

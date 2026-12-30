@@ -700,3 +700,84 @@ Results for 50 identical $1 transfers at once, 10 runs:
   which would not help.
 - **Trade-off:** the service depends on Keycloak. It keeps the public keys for a while, so a short
   outage is often not noticed.
+
+### 107. Freezing changes only the status, with plain SQL (30 December)
+- **Choices:** save the whole account with JPA; change one column with SQL
+- **Chosen:** SQL, as in the design
+- **Why:** saving the whole account could overwrite the balance with an old value.
+- **Trade-off:** two ways of writing to one table.
+
+### 108. A freeze waits its turn (30 December)
+- **Choices:** a separate lock; use the account's row lock
+- **Chosen:** the row lock that payments also use
+- **Why:** a running payment finishes first, and every later one sees the new status. After the
+  admin gets the reply, no more money moves.
+- **Trade-off:** on a very busy account the admin may get `BUSY` and must try again.
+
+### 109. The reason for a freeze is stored in the audit log (30 December)
+- **Choices:** a column on the account; a new column `note` in the audit log
+- **Chosen:** `note`, added by migration V7
+- **Why:** every freeze and unfreeze keeps its own reason, and nobody can change it.
+- **Trade-off:** the account itself does not show why it is frozen.
+
+### 110. Freezing twice changes nothing (30 December)
+- **Choices:** an error; success without a change
+- **Chosen:** success, and no second record
+- **Why:** an admin who repeats a request gets what they wanted.
+- **Trade-off:** the second reason is not saved.
+
+### 111. Admins may look at everything, but not pay (30 December)
+- **Choices:** admins see nothing private; they see accounts, histories and transfers
+- **Chosen:** they see them, by ID
+- **Why:** an admin must be able to investigate before freezing.
+- **Trade-off:** admins see private data, and looking is not recorded yet.
+
+### 112. Attempts on other people's data are recorded (30 December)
+- **Choices:** no record; record every "not found"; record only when the data really exists
+- **Chosen:** only when it exists, as `ACCESS_DENIED` in the audit log
+- **Why:** someone trying other accounts can now be found. The caller sees the same 404 as before.
+- **Trade-off:** honest mistakes are recorded too, reading now sometimes writes, and a very
+  careful caller might measure the extra time.
+
+### 113. One place decides who may use an account (30 December)
+- **Choices:** an owner check in each query; one shared check
+- **Chosen:** `AccountAccess`, which replaces the query from decision 46
+- **Why:** the check, the admin exception and the record of the attempt can never drift apart.
+- **Trade-off:** the account is now read after the check, so code that skips the check would
+  see it. The tests for every address protect against this.
+
+### 114. Rate limits with Bucket4j, in memory (30 December)
+- **Choices:** write our own counter; Bucket4j in memory; a shared store such as Redis
+- **Chosen:** Bucket4j 8.24.0 in memory, with the version fixed in `pom.xml`
+- **Why:** counting correctly under simultaneous requests is easy to get wrong, and one running
+  copy of the service needs no shared store.
+- **Trade-off:** a restart resets the limits, and a second copy would count separately.
+
+### 115. The limit refills steadily (30 December)
+- **Choices:** a fresh limit at the start of each minute; steady refill
+- **Chosen:** steady refill: one payment every 2 seconds, one read every half second
+- **Why:** a caller who hits the limit waits 2 seconds at most, not up to a minute.
+- **Trade-off:** someone who starts with a full limit can send up to 60 payments in their first
+  minute: 30 at once and 30 while it refills.
+
+### 116. Everything that is not a read counts as a change (30 December)
+- **Choices:** limit only the three payment addresses to 30; limit every change to 30
+- **Chosen:** every change, also opening and freezing accounts
+- **Why:** a new endpoint gets the strict limit by itself, so nobody can forget it.
+- **Trade-off:** an admin can freeze only about 30 accounts a minute.
+
+### 117. The limit is checked after the login and before everything else (30 December)
+- **Choices:** before the token check, per internet address; after it, per user
+- **Chosen:** after it, per user. Refused requests, such as a wrong role, count too
+- **Why:** if bad tokens counted, anyone could lock a customer out by using their name. Checking
+  before the database work means a refused request costs almost nothing, saves no key and can be
+  sent again with the same key.
+- **Trade-off:** requests without a valid login are not limited. Requests over the limit are not
+  written to the audit log.
+
+### 118. Other tests use raised limits, one test uses the real ones (30 December)
+- **Choices:** switch limits off in tests; raise them; keep them everywhere
+- **Chosen:** raise them, and let `RateLimitTest` read the real values from `application.yaml`
+- **Why:** the load tests send thousands of requests as one user. A wrong number in the settings
+  still makes a test fail.
+- **Trade-off:** `RateLimitTest` starts the service once more, which takes some seconds.

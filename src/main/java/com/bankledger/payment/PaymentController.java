@@ -102,7 +102,7 @@ class PaymentController {
 
     @GetMapping("/transfers/{id}")
     MovementResponse getTransfer(@PathVariable UUID id) {
-        return MovementResponse.from(service.getTransfer(currentUser.requireRole(Role.CUSTOMER), id));
+        return MovementResponse.from(service.getTransfer(currentUser.requireCustomerOrAdmin(), id));
     }
 
     private static String validNumber(String field, String accountNumber) {

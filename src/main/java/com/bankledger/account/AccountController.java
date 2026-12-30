@@ -22,6 +22,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/accounts")
 class AccountController {
 
+    private static final int MAX_REASON_LENGTH = 140;
+
+    record FreezeRequest(String reason) {
+    }
+
     /** What the caller may send. The owner and balance are never taken from the request. */
     record OpenAccountRequest(AccountType type) {
     }
@@ -36,10 +41,15 @@ class AccountController {
     }
 
     private final AccountService service;
+    private final AccountReading reading;
+    private final AccountFreezing freezing;
     private final CurrentUser currentUser;
 
-    AccountController(AccountService service, CurrentUser currentUser) {
+    AccountController(AccountService service, AccountReading reading, AccountFreezing freezing,
+            CurrentUser currentUser) {
         this.service = service;
+        this.reading = reading;
+        this.freezing = freezing;
         this.currentUser = currentUser;
     }
 
@@ -61,6 +71,28 @@ class AccountController {
 
     @GetMapping("/{id}")
     AccountResponse get(@PathVariable UUID id) {
-        return AccountResponse.from(service.getOwnedBy(currentUser.requireRole(Role.CUSTOMER), id));
+        return AccountResponse.from(reading.get(currentUser.requireCustomerOrAdmin(), id));
+    }
+
+    @PostMapping("/{id}/freeze")
+    AccountResponse freeze(@PathVariable UUID id, @RequestBody FreezeRequest request) {
+        String admin = currentUser.requireRole(Role.ADMIN);
+        return AccountResponse.from(freezing.freeze(admin, id, validReason(request.reason())));
+    }
+
+    @PostMapping("/{id}/unfreeze")
+    AccountResponse unfreeze(@PathVariable UUID id, @RequestBody FreezeRequest request) {
+        String admin = currentUser.requireRole(Role.ADMIN);
+        return AccountResponse.from(freezing.unfreeze(admin, id, validReason(request.reason())));
+    }
+
+    private static String validReason(String reason) {
+        // PostgreSQL cannot store the character 0 in text.
+        if (reason == null || reason.isBlank() || reason.codePointCount(0, reason.length()) > MAX_REASON_LENGTH
+                || reason.indexOf('\0') >= 0) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED,
+                    "reason must be 1 to " + MAX_REASON_LENGTH + " normal characters.");
+        }
+        return reason;
     }
 }

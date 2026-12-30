@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
 
+import com.bankledger.account.AccountAccess;
 import com.bankledger.account.AccountDirectory;
 import com.bankledger.audit.AuditLog;
 import com.bankledger.audit.AuditLog.Action;
@@ -14,6 +15,7 @@ import com.bankledger.idempotency.IdempotentRequest;
 import com.bankledger.platform.ApiException;
 import com.bankledger.platform.ErrorCode;
 import com.bankledger.platform.Role;
+import com.bankledger.platform.Viewer;
 import com.bankledger.posting.LedgerHistory;
 import com.bankledger.posting.LedgerLine;
 import com.bankledger.posting.Money;
@@ -52,15 +54,17 @@ class PaymentService {
     }
 
     private final AccountDirectory accounts;
+    private final AccountAccess access;
     private final PostingService posting;
     private final LedgerHistory history;
     private final IdempotencyKeys keys;
     private final AuditLog audit;
     private final JsonMapper json;
 
-    PaymentService(AccountDirectory accounts, PostingService posting, LedgerHistory history,
-            IdempotencyKeys keys, AuditLog audit, JsonMapper json) {
+    PaymentService(AccountDirectory accounts, AccountAccess access, PostingService posting,
+            LedgerHistory history, IdempotencyKeys keys, AuditLog audit, JsonMapper json) {
         this.accounts = accounts;
+        this.access = access;
         this.posting = posting;
         this.history = history;
         this.keys = keys;
@@ -82,7 +86,12 @@ class PaymentService {
 
     PaymentReply transfer(IdempotentRequest request, UUID sourceId, String destinationNumber, Money amount,
             String description) {
-        requireOwner(request.subject(), sourceId);
+        try {
+            access.require(new Viewer(request.subject(), false), sourceId);
+        } catch (ApiException e) {
+            // Returned, so the record of the attempt is saved. The key is not used up.
+            return new PaymentReply(null, e, false);
+        }
         return once(Operation.TRANSFER, request, sourceId,
                 () -> transferTo(destinationNumber, sourceId, amount, description, request.subject()));
     }
@@ -129,24 +138,26 @@ class PaymentService {
         return posting.transfer(sourceId, destinationId, amount, description, customer);
     }
 
-    @Transactional(readOnly = true)
-    Movement getTransfer(String customer, UUID transferId) {
-        return posting.findTransferOf(customer, transferId)
-                .orElseThrow(() -> new ApiException(ErrorCode.TRANSFER_NOT_FOUND,
-                        "You have no transfer with this ID."));
+    /** Trying someone else's transfer is recorded, but looks the same as a missing one. */
+    @Transactional(noRollbackFor = ApiException.class)
+    Movement getTransfer(Viewer viewer, UUID transferId) {
+        Movement transfer = posting.findTransfer(transferId).orElseThrow(PaymentService::transferNotFound);
+        if (!viewer.admin() && !posting.tookPart(viewer.subject(), transferId)) {
+            audit.rejected(viewer.subject(), Role.CUSTOMER, Action.ACCESS_DENIED, Target.MOVEMENT, transferId,
+                    ErrorCode.TRANSFER_NOT_FOUND);
+            throw transferNotFound();
+        }
+        return transfer;
     }
 
-    @Transactional(readOnly = true)
-    List<LedgerLine> history(String customer, UUID accountId, long before, int limit) {
-        requireOwner(customer, accountId);
+    @Transactional(noRollbackFor = ApiException.class)
+    List<LedgerLine> history(Viewer viewer, UUID accountId, long before, int limit) {
+        access.require(viewer, accountId);
         return history.linesBefore(accountId, before, limit);
     }
 
-    /** Gives the same answer for a missing account and for someone else's. */
-    private void requireOwner(String customer, UUID accountId) {
-        if (!accounts.isOwnedBy(accountId, customer)) {
-            throw new ApiException(ErrorCode.ACCOUNT_NOT_FOUND, "You have no account with this ID.");
-        }
+    private static ApiException transferNotFound() {
+        return new ApiException(ErrorCode.TRANSFER_NOT_FOUND, "You have no transfer with this ID.");
     }
 
     private UUID accountServedBy(String teller, String accountNumber) {

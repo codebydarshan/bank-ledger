@@ -13,6 +13,6 @@ interface AccountRepository extends Repository<Account, UUID> {
 
     List<Account> findByOwnerSubjectOrderByCreatedAtAscIdAsc(String ownerSubject);
 
-    /** Always asks for the owner too, so nobody can read an account by guessing its ID. */
-    Optional<Account> findByIdAndOwnerSubject(UUID id, String ownerSubject);
+    /** Does not check who is asking. Use AccountAccess first. */
+    Optional<Account> findByIdAndKind(UUID id, Account.Kind kind);
 }

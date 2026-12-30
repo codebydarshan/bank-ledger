@@ -26,9 +26,4 @@ public class AccountDirectory {
                 WHERE account_number = ? AND kind = 'CUSTOMER'
                 """).param(accountNumber).query(Entry.class).optional();
     }
-
-    public boolean isOwnedBy(UUID accountId, String ownerSubject) {
-        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM accounts WHERE id = ? AND owner_subject = ?)")
-                .params(accountId, ownerSubject).query(Boolean.class).single();
-    }
 }

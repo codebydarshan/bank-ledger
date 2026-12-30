@@ -7,7 +7,7 @@ import java.util.UUID;
 import com.bankledger.platform.ApiException;
 import com.bankledger.platform.CurrentUser;
 import com.bankledger.platform.ErrorCode;
-import com.bankledger.platform.Role;
+import com.bankledger.platform.Viewer;
 import com.bankledger.posting.LedgerLine;
 import com.bankledger.posting.Movement;
 
@@ -44,13 +44,13 @@ class HistoryController {
     @GetMapping("/api/v1/accounts/{id}/entries")
     List<EntryResponse> entries(@PathVariable UUID id, @RequestParam(defaultValue = "20") int limit,
             @RequestParam(defaultValue = "" + Long.MAX_VALUE) long before) {
-        String customer = currentUser.requireRole(Role.CUSTOMER);
+        Viewer viewer = currentUser.requireCustomerOrAdmin();
         if (limit < 1 || limit > MAX_LIMIT) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "limit must be from 1 to " + MAX_LIMIT + ".");
         }
         if (before < 1) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "before must be the ID of an entry.");
         }
-        return service.history(customer, id, before, limit).stream().map(EntryResponse::from).toList();
+        return service.history(viewer, id, before, limit).stream().map(EntryResponse::from).toList();
     }
 }

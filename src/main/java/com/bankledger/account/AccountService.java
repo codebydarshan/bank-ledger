@@ -2,11 +2,8 @@ package com.bankledger.account;
 
 import java.time.Clock;
 import java.util.List;
-import java.util.UUID;
 
 import com.bankledger.audit.AuditLog;
-import com.bankledger.platform.ApiException;
-import com.bankledger.platform.ErrorCode;
 import com.bankledger.platform.Role;
 
 import org.hibernate.exception.ConstraintViolationException;
@@ -61,13 +58,6 @@ class AccountService {
 
     List<Account> listOwnedBy(String ownerSubject) {
         return accounts.findByOwnerSubjectOrderByCreatedAtAscIdAsc(ownerSubject);
-    }
-
-    /** Gives the same answer for a missing account and for someone else's. */
-    Account getOwnedBy(String ownerSubject, UUID id) {
-        return accounts.findByIdAndOwnerSubject(id, ownerSubject)
-                .orElseThrow(() -> new ApiException(ErrorCode.ACCOUNT_NOT_FOUND,
-                        "You have no account with this ID."));
     }
 
     private static boolean isNumberTaken(DataIntegrityViolationException e) {

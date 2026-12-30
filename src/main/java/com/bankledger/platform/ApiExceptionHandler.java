@@ -36,9 +36,12 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
                 .body(problem(code.status(), code.name(), code.title(), e.getMessage()));
     }
 
-    /** Bugs and outages. The cause goes to the log, never to the caller. */
+    /** Bugs, outages and busy accounts. The cause goes to the log, never to the caller. */
     @ExceptionHandler
     ResponseEntity<ProblemDetail> unexpected(Exception e) {
+        if (SqlState.LOCK_TIMEOUT.equals(SqlState.of(e))) {
+            return refused(new ApiException(ErrorCode.BUSY, "The account is busy. Nothing was changed. Try again."));
+        }
         log.error("Request failed", e);
         HttpStatus status = HttpStatus.INTERNAL_SERVER_ERROR;
         return ResponseEntity.status(status).body(problem(status, status.name(),

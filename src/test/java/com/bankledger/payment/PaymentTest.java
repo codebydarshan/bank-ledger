@@ -1,5 +1,6 @@
 package com.bankledger.payment;
 
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -93,6 +94,16 @@ abstract class PaymentTest extends DatabaseTest {
                     SELECT l2.journal_entry_id FROM ledger_entries l2 JOIN accounts a2 ON a2.id = l2.account_id
                     WHERE a2.account_number = ? ORDER BY l2.id DESC LIMIT 1)
                 """).param(number).query(String.class).single();
+    }
+
+    /** The audit records of one request, found by the ID in its reply. */
+    List<String> recordsOf(RestTestClient.ResponseSpec response) {
+        String id = response.returnResult(String.class).getResponseHeaders().getFirst("X-Correlation-Id");
+        return jdbc.sql("""
+                SELECT concat_ws(' ', actor_subject, actor_role, action, target_type, target_id, outcome,
+                                 coalesce(reason_code, '-'))
+                FROM audit_log WHERE correlation_id = CAST(? AS uuid)
+                """).param(id).query(String.class).list();
     }
 
     void freeze(String number) {

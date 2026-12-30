@@ -22,8 +22,12 @@ import org.testcontainers.utility.MountableFile;
 /**
  * Base class for tests that need the running service and a real PostgreSQL.
  * All test classes share one container, which is removed when the test run ends.
+ * The rate limits are raised, because the load tests send thousands of requests as one user.
  */
-@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = {
+        "bankledger.rate-limit.reads-per-minute=1000000",
+        "bankledger.rate-limit.changes-per-minute=1000000"
+})
 public abstract class DatabaseTest {
 
     /** PostgreSQL's code for "permission denied". */

@@ -7,6 +7,9 @@ import java.util.stream.Stream;
 
 import jakarta.servlet.DispatcherType;
 
+import io.github.bucket4j.TimeMeter;
+
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationServiceException;
@@ -21,6 +24,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
 /**
@@ -31,7 +35,9 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
 class SecurityConfiguration {
 
     @Bean
-    SecurityFilterChain security(HttpSecurity http, HandlerExceptionResolver handlerExceptionResolver) {
+    SecurityFilterChain security(HttpSecurity http, HandlerExceptionResolver handlerExceptionResolver,
+            @Value("${bankledger.rate-limit.reads-per-minute}") int readsPerMinute,
+            @Value("${bankledger.rate-limit.changes-per-minute}") int changesPerMinute) {
         // Uses the same error format as everything else.
         AuthenticationEntryPoint refuse = (request, response, error) ->
                 handlerExceptionResolver.resolveException(request, response, null,
@@ -48,6 +54,10 @@ class SecurityConfiguration {
                         .authenticationEntryPoint(refuse)
                         .withObjectPostProcessor(sendAllFailuresTo(refuse))
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(tokenConverter())))
+                .addFilterAfter(new RateLimitFilter(
+                        new RateLimiter(readsPerMinute, TimeMeter.SYSTEM_NANOTIME),
+                        new RateLimiter(changesPerMinute, TimeMeter.SYSTEM_NANOTIME),
+                        handlerExceptionResolver), AuthorizationFilter.class)
                 .exceptionHandling(errors -> errors.authenticationEntryPoint(refuse))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 // This protects logins kept in cookies. We use none, so there is nothing to protect.

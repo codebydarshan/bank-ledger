@@ -19,6 +19,7 @@ public enum ErrorCode {
     DESTINATION_UNAVAILABLE(HttpStatus.UNPROCESSABLE_CONTENT, "Destination cannot receive money"),
     SAME_ACCOUNT(HttpStatus.UNPROCESSABLE_CONTENT, "Source and destination are the same"),
     IDEMPOTENCY_KEY_REUSED(HttpStatus.UNPROCESSABLE_CONTENT, "Idempotency-Key was already used"),
+    RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "Too many requests"),
     BUSY(HttpStatus.SERVICE_UNAVAILABLE, "Too busy right now");
 
     private final HttpStatus status;

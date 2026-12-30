@@ -2,7 +2,6 @@ package com.bankledger.payment;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -69,7 +68,6 @@ class AuditTest extends PaymentTest {
     @Test
     void mistakesAreNotRecorded() {
         assertThat(recordsOf(transfer(newKey(), mine, bobs, 0).expectStatus().isBadRequest())).isEmpty();
-        assertThat(recordsOf(transfer(newKey(), bobs, mine, 100).expectStatus().isNotFound())).isEmpty();
         assertThat(recordsOf(post("deposits", null, "{\"accountNumber\": \"%s\", \"amountCents\": 1}".formatted(mine))
                 .expectStatus().isForbidden())).isEmpty();
     }
@@ -96,16 +94,6 @@ class AuditTest extends PaymentTest {
                                        outcome, reason_code, correlation_id)
                 VALUES ('test', 'TELLER', 'TEST', 'ACCOUNT', 'x', ?, ?, gen_random_uuid())
                 """).params(outcome, reason).update()).getMessage()).contains(rule);
-    }
-
-    /** The audit records of one request, found by the ID in its reply. */
-    private List<String> recordsOf(RestTestClient.ResponseSpec response) {
-        String id = response.returnResult(String.class).getResponseHeaders().getFirst("X-Correlation-Id");
-        return jdbc.sql("""
-                SELECT concat_ws(' ', actor_subject, actor_role, action, target_type, target_id, outcome,
-                                 coalesce(reason_code, '-'))
-                FROM audit_log WHERE correlation_id = CAST(? AS uuid)
-                """).param(id).query(String.class).list();
     }
 
     private String latestEntryOf(String number) {

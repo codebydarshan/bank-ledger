@@ -22,7 +22,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class AuditLog {
 
     public enum Action {
-        ACCOUNT_OPENED,
+        ACCOUNT_OPENED, ACCOUNT_FROZEN, ACCOUNT_UNFROZEN,
+        ACCESS_DENIED,
         DEPOSIT_POSTED, DEPOSIT_REJECTED,
         WITHDRAWAL_POSTED, WITHDRAWAL_REJECTED,
         TRANSFER_POSTED, TRANSFER_REJECTED
@@ -41,20 +42,25 @@ public class AuditLog {
     }
 
     public void success(String actor, Role role, Action action, Target target, UUID targetId) {
-        save(actor, role, action, target, targetId, "SUCCESS", null);
+        save(actor, role, action, target, targetId, "SUCCESS", null, null);
+    }
+
+    /** The note is free text written by the actor. */
+    public void success(String actor, Role role, Action action, Target target, UUID targetId, String note) {
+        save(actor, role, action, target, targetId, "SUCCESS", null, note);
     }
 
     public void rejected(String actor, Role role, Action action, Target target, UUID targetId, ErrorCode reason) {
-        save(actor, role, action, target, targetId, "REJECTED", reason.name());
+        save(actor, role, action, target, targetId, "REJECTED", reason.name(), null);
     }
 
     private void save(String actor, Role role, Action action, Target target, UUID targetId,
-            String outcome, String reason) {
+            String outcome, String reason, String note) {
         jdbc.sql("""
                 INSERT INTO audit_log (actor_subject, actor_role, action, target_type, target_id,
-                                       outcome, reason_code, correlation_id, created_at)
+                                       outcome, reason_code, note, correlation_id, created_at)
                 VALUES (:actor, :role, :action, :targetType, :targetId,
-                        :outcome, :reason, CAST(:correlationId AS uuid), :createdAt)
+                        :outcome, :reason, :note, CAST(:correlationId AS uuid), :createdAt)
                 """)
                 .param("actor", actor)
                 .param("role", role.name())
@@ -63,6 +69,7 @@ public class AuditLog {
                 .param("targetId", targetId.toString())
                 .param("outcome", outcome)
                 .param("reason", reason)
+                .param("note", note)
                 .param("correlationId", CorrelationId.current())
                 .param("createdAt", clock.instant().atOffset(ZoneOffset.UTC))
                 .update();

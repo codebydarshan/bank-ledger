@@ -107,18 +107,21 @@ public class PostingService {
                 "The destination account cannot receive this transfer.");
     }
 
-    /** Finds a transfer only if this user owns one of its two accounts. */
-    public Optional<Movement> findTransferOf(String ownerSubject, UUID transferId) {
+    /** Does not check who is asking. */
+    public Optional<Movement> findTransfer(UUID transferId) {
         return jdbc.sql("""
                 SELECT j.id, j.type, l.amount_cents, j.description, j.created_at
                 FROM journal_entries j JOIN ledger_entries l ON l.journal_entry_id = j.id
-                WHERE j.id = :id AND j.type = 'TRANSFER' AND l.direction = 'DEBIT'
-                  AND EXISTS (SELECT 1 FROM ledger_entries mine JOIN accounts a ON a.id = mine.account_id
-                              WHERE mine.journal_entry_id = j.id AND a.owner_subject = :owner)
-                """)
-                .param("id", transferId)
-                .param("owner", ownerSubject)
-                .query(MovementRow.class).optional().map(MovementRow::toMovement);
+                WHERE j.id = ? AND j.type = 'TRANSFER' AND l.direction = 'DEBIT'
+                """).param(transferId).query(MovementRow.class).optional().map(MovementRow::toMovement);
+    }
+
+    /** Whether this user sent or received the money. */
+    public boolean tookPart(String subject, UUID movementId) {
+        return jdbc.sql("""
+                SELECT EXISTS (SELECT 1 FROM ledger_entries l JOIN accounts a ON a.id = l.account_id
+                               WHERE l.journal_entry_id = ? AND a.owner_subject = ?)
+                """).params(movementId, subject).query(Boolean.class).single();
     }
 
     private static Money take(Money amount, Money balance) {

@@ -45,7 +45,7 @@ class SecurityTest extends DatabaseTest {
     @Test
     void everyEndpointNeedsATokenAndARole() {
         List<Endpoint> endpoints = endpoints();
-        assertThat(endpoints).hasSizeGreaterThanOrEqualTo(9);
+        assertThat(endpoints).hasSizeGreaterThanOrEqualTo(11);
         for (Endpoint endpoint : endpoints) {
             expectUnauthenticated(send(endpoint, null));
             expectUnauthenticated(send(endpoint, TestLogin.as("stranger")));
@@ -58,10 +58,12 @@ class SecurityTest extends DatabaseTest {
     @CsvSource({
             "POST, /api/v1/accounts,             CUSTOMER",
             "GET,  /api/v1/accounts,             CUSTOMER",
-            "GET,  /api/v1/accounts/{id},        CUSTOMER",
-            "GET,  /api/v1/accounts/{id}/entries, CUSTOMER",
+            "GET,  /api/v1/accounts/{id},        CUSTOMER ADMIN",
+            "POST, /api/v1/accounts/{id}/freeze, ADMIN",
+            "POST, /api/v1/accounts/{id}/unfreeze, ADMIN",
+            "GET,  /api/v1/accounts/{id}/entries, CUSTOMER ADMIN",
             "POST, /api/v1/transfers,            CUSTOMER",
-            "GET,  /api/v1/transfers/{id},       CUSTOMER",
+            "GET,  /api/v1/transfers/{id},       CUSTOMER ADMIN",
             "POST, /api/v1/deposits,             TELLER",
             "POST, /api/v1/withdrawals,          TELLER",
             "GET,  /api/v1/admin/reconciliation, ADMIN"
@@ -71,7 +73,7 @@ class SecurityTest extends DatabaseTest {
         for (String role : List.of("CUSTOMER", "TELLER", "ADMIN")) {
             int status = send(endpoint, TestLogin.bearer("role-test", role))
                     .returnResult(String.class).getStatus().value();
-            if (role.equals(allowed)) {
+            if (List.of(allowed.split(" ")).contains(role)) {
                 assertThat(status).as(role).isNotIn(401, 403, 500);
             } else {
                 assertThat(status).as(role).isEqualTo(403);

@@ -7,7 +7,7 @@ This is a learning project. A real company should usually adopt an existing ledg
 
 **Status:** in progress. You can open and read accounts, deposit, withdraw, transfer, view an
 account's history and check that the whole ledger adds up. Simultaneous and
-repeated requests are safe, and every request needs a login. Rate limits are not built yet.
+repeated requests are safe, every request needs a login, and each user has a rate limit.
 
 ## Run it
 
@@ -77,21 +77,27 @@ curl -H "Authorization: Bearer PASTE_TOKEN" http://localhost:8080/api/v1/account
 | Request | Role | What it does |
 | --- | --- | --- |
 | `POST /accounts` | customer | Opens an account: `type` is `CHEQUING` or `SAVINGS` |
-| `GET /accounts`, `/accounts/ID` | customer | Shows your own accounts |
-| `GET /accounts/ID/entries` | customer | History, newest first. `limit` is 1 to 100. For older lines, send the last `id` as `before` |
+| `GET /accounts` | customer | Lists your own accounts |
+| `GET /accounts/ID` | customer, admin | Shows an account. Customers see only their own |
+| `GET /accounts/ID/entries` | customer, admin | History, newest first. `limit` is 1 to 100. For older lines, send the last `id` as `before` |
 | `POST /transfers` | customer | Sends money |
-| `GET /transfers/ID` | customer | Shows a transfer to its sender or receiver |
+| `GET /transfers/ID` | customer, admin | Shows a transfer to its sender, its receiver or an admin |
 | `POST /deposits`, `/withdrawals` | teller | Moves cash |
+| `POST /accounts/ID/freeze`, `/unfreeze` | admin | Stops an account from moving money, or allows it again. Needs a `reason` |
 | `GET /admin/reconciliation` | admin | Checks that the whole ledger adds up |
 
 All addresses start with `/api/v1`. Every payment needs an `Idempotency-Key`: 16 to 64 letters,
 digits or hyphens, new for each payment. If you repeat a request with the same key, you get the
 first reply again and no more money moves.
 
+Each user can send 120 reads and 30 other requests a minute. After that, requests get a 429 error,
+and its `Retry-After` header says how many seconds to wait. Nothing was changed, so a payment can be
+sent again with the same key. The limits are in `application.yaml`.
+
 To see who did what, read the audit log from the database:
 
 ```
-docker compose exec postgres psql -U ledger_app -d bankledger -c "SELECT created_at, actor_subject, action, outcome, reason_code FROM audit_log ORDER BY id DESC LIMIT 10"
+docker compose exec postgres psql -U ledger_app -d bankledger -c "SELECT created_at, actor_subject, action, outcome, reason_code, note FROM audit_log ORDER BY id DESC LIMIT 10"
 ```
 
 Keycloak's own admin page is http://localhost:8081, with the user `keycloak-admin`.
@@ -110,14 +116,16 @@ The tests start their own temporary PostgreSQL in Docker and do not use your loc
 ## Known limits
 
 - Keycloak runs in practice mode with test users. This setup must not be put on the internet.
-- There are no rate limits yet.
+- Rate limits count per user, in memory. A restart resets them, and requests without a valid login
+  are refused but not limited.
 - A token works until it expires, even after logging out or losing a role.
 - History cannot be changed by the service, but this is not tamper-proof: a database owner can
   still remove the triggers.
 - Payments on one account run one at a time.
 - A caller must keep its `Idempotency-Key` until it gets a reply. A retry with a new key counts as
   a new payment.
-- Attempts to use another person's account are refused, but not recorded.
+- Attempts to use another person's account are recorded, but nobody is alerted.
+- An admin can see every account, and looking is not recorded.
 - Reconciliation runs only when an admin asks for it, and does not say which account is wrong.
 - There are no automatic backups yet.
 
