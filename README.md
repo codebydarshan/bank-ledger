@@ -142,6 +142,8 @@ The tests start their own temporary PostgreSQL in Docker and do not use your loc
 - History cannot be changed by the service, but this is not tamper-proof: a database owner can
   still remove the triggers.
 - Payments on one account run one at a time.
+- The service uses 10 database connections. If none is free within 3 seconds, a request gets a 503
+  `BUSY` error and can be sent again.
 - A caller must keep its `Idempotency-Key` until it gets a reply. A retry with a new key counts as
   a new payment.
 - Attempts to use another person's account are recorded, but nobody is alerted.

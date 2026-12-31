@@ -815,3 +815,30 @@ Results for 50 identical $1 transfers at once, 10 runs:
 - **Why:** the settings file is read only on the first start, and deleting the storage would lose
   users that were added by hand.
 - **Trade-off:** one extra step for whoever already ran the project.
+
+### 124. Wait at most 3 seconds for a database connection (31 December)
+- **Choices:** keep 30 seconds; wait 3 seconds, then 503 `BUSY`; only add more connections
+- **Chosen:** 3 seconds, then 503 with `Retry-After: 1`
+- **Why:** the old reply was a 500 after 30 seconds, which looks like a bug. Without a connection nothing
+  has changed, so the request can be repeated with the same key.
+- **Trade-off:** in a rush, some requests are refused that a longer wait would have saved. A database
+  that is really down is still a 500 with an error in the log, because that is a fault.
+
+### 125. The pool stays at 10 until 15 is measured (31 December)
+- **Choices:** 10 connections; 15 connections
+- **Chosen:** 10 for now, and measure both with the load test before changing it
+- **Why:** a number should be changed because of a result, not a guess.
+- **Trade-off:** 15 was faster here, so 10 gives up some speed for now.
+
+Results for 1,000 transfers over 20 accounts. The service was started 6 times, alternating the size,
+with 9 measured runs per row. Each cell shows the middle result, with the lowest and highest:
+
+| Callers at once | Connections | Transfers per second | Typical reply (ms) | Slowest 1% begin at (ms) |
+| --- | --- | --- | --- | --- |
+| 20 | 10 | 327 (320 to 370) | 51 (48 to 56) | 152 (117 to 177) |
+| 20 | 15 | 395 (353 to 442) | 41 (39 to 45) | 192 (130 to 248) |
+| 50 | 10 | 346 (283 to 373) | 130 (124 to 162) | 293 (250 to 415) |
+| 50 | 15 | 415 (321 to 518) | 100 (85 to 133) | 280 (235 to 364) |
+
+No request was refused as busy, and no money was lost in any run. The service, the database and the
+callers shared one laptop with 12 processor threads, so a small server may give different results.

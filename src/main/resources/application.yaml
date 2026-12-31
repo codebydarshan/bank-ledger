@@ -15,6 +15,8 @@ spring:
     password: ${LEDGER_APP_PASSWORD}
     hikari:
       maximum-pool-size: 10
+      # Give up after waiting 3 seconds for a free connection.
+      connection-timeout: 3000
       data-source-properties:
         # Keeps row values, such as account numbers, out of error messages and logs.
         logServerErrorDetail: false

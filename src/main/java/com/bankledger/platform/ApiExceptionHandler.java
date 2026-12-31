@@ -1,6 +1,7 @@
 package com.bankledger.platform;
 
 import java.net.URI;
+import java.sql.SQLTransientConnectionException;
 import java.util.Locale;
 
 import org.slf4j.Logger;
@@ -42,6 +43,10 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         if (SqlState.LOCK_TIMEOUT.equals(SqlState.of(e))) {
             return refused(new ApiException(ErrorCode.BUSY, "The account is busy. Nothing was changed. Try again."));
         }
+        if (noFreeConnection(e)) {
+            log.warn("All database connections are busy");
+            return refused(new ApiException(ErrorCode.BUSY, "The service is busy. Nothing was changed. Try again."));
+        }
         log.error("Request failed", e);
         HttpStatus status = HttpStatus.INTERNAL_SERVER_ERROR;
         return ResponseEntity.status(status).body(problem(status, status.name(),
@@ -61,6 +66,16 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
                         "The request is missing something, is not valid JSON, or has an unknown field or wrong value.")
                 : problem(status, status.name(), status.getReasonPhrase(), null);
         return super.handleExceptionInternal(e, problem, headers, statusCode, request);
+    }
+
+    /** If the pool also names a cause, it could not reach the database. That is a fault, not a rush. */
+    private static boolean noFreeConnection(Throwable error) {
+        for (Throwable e = error; e != null; e = e.getCause()) {
+            if (e instanceof SQLTransientConnectionException) {
+                return e.getCause() == null;
+            }
+        }
+        return false;
     }
 
     private static ProblemDetail problem(HttpStatus status, String code, String title, String detail) {
