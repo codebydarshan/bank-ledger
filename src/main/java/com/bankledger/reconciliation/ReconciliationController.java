@@ -6,6 +6,8 @@ import com.bankledger.platform.CurrentUser;
 import com.bankledger.platform.Role;
 import com.bankledger.reconciliation.ReconciliationService.Report;
 
+import io.swagger.v3.oas.annotations.Operation;
+
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -29,6 +31,7 @@ class ReconciliationController {
         this.currentUser = currentUser;
     }
 
+    @Operation(summary = "Check that the whole ledger adds up. Role: ADMIN")
     @GetMapping("/api/v1/admin/reconciliation")
     ReportResponse reconcile() {
         currentUser.requireRole(Role.ADMIN);

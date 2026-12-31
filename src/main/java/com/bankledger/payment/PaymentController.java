@@ -11,6 +11,8 @@ import com.bankledger.platform.ErrorCode;
 import com.bankledger.platform.Role;
 import com.bankledger.posting.Money;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.http.HttpStatus;
@@ -29,6 +31,8 @@ import org.springframework.web.bind.annotation.RestController;
 class PaymentController {
 
     private static final String KEY = "Idempotency-Key";
+    private static final String KEY_HELP = "16 to 64 letters, digits or hyphens. Use a new one for each payment, "
+            + "and the same one to repeat a payment safely.";
     private static final long MAX_AMOUNT_CENTS = 100_000_000;
     private static final int MAX_DESCRIPTION_LENGTH = 140;
 
@@ -49,9 +53,11 @@ class PaymentController {
         this.currentUser = currentUser;
     }
 
+    @Operation(summary = "Put cash into an account. Role: TELLER")
     @PostMapping("/deposits")
     @ResponseStatus(HttpStatus.CREATED)
-    MovementResponse deposit(@RequestHeader(name = KEY, required = false) String key,
+    MovementResponse deposit(
+            @Parameter(required = true, description = KEY_HELP) @RequestHeader(name = KEY, required = false) String key,
             @RequestBody CashRequest request, HttpServletResponse response) {
         String teller = currentUser.requireRole(Role.TELLER);
         String number = validNumber("accountNumber", request.accountNumber());
@@ -61,9 +67,11 @@ class PaymentController {
         return send(response, () -> service.deposit(once, number, amount, description));
     }
 
+    @Operation(summary = "Take cash out of an account. Role: TELLER")
     @PostMapping("/withdrawals")
     @ResponseStatus(HttpStatus.CREATED)
-    MovementResponse withdraw(@RequestHeader(name = KEY, required = false) String key,
+    MovementResponse withdraw(
+            @Parameter(required = true, description = KEY_HELP) @RequestHeader(name = KEY, required = false) String key,
             @RequestBody CashRequest request, HttpServletResponse response) {
         String teller = currentUser.requireRole(Role.TELLER);
         String number = validNumber("accountNumber", request.accountNumber());
@@ -73,8 +81,11 @@ class PaymentController {
         return send(response, () -> service.withdraw(once, number, amount, description));
     }
 
+    @Operation(summary = "Send money from your account. Role: CUSTOMER")
     @PostMapping("/transfers")
-    ResponseEntity<MovementResponse> transfer(@RequestHeader(name = KEY, required = false) String key,
+    @ResponseStatus(HttpStatus.CREATED)
+    ResponseEntity<MovementResponse> transfer(
+            @Parameter(required = true, description = KEY_HELP) @RequestHeader(name = KEY, required = false) String key,
             @RequestBody TransferRequest request, HttpServletResponse response) {
         String customer = currentUser.requireRole(Role.CUSTOMER);
         if (request.sourceAccountId() == null) {
@@ -100,6 +111,7 @@ class PaymentController {
         return reply.movementOrThrow();
     }
 
+    @Operation(summary = "Show a transfer. Role: CUSTOMER (sender or receiver) or ADMIN")
     @GetMapping("/transfers/{id}")
     MovementResponse getTransfer(@PathVariable UUID id) {
         return MovementResponse.from(service.getTransfer(currentUser.requireCustomerOrAdmin(), id));

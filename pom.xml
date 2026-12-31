@@ -20,8 +20,9 @@
 
     <properties>
         <java.version>21</java.version>
-        <!-- Not covered by the parent, so we choose the version. -->
+        <!-- Not covered by the parent, so we choose the versions. -->
         <bucket4j.version>8.24.0</bucket4j.version>
+        <springdoc.version>3.3.1</springdoc.version>
     </properties>
 
     <dependencies>
@@ -40,6 +41,12 @@
             <groupId>com.bucket4j</groupId>
             <artifactId>bucket4j_jdk17-core</artifactId>
             <version>${bucket4j.version}</version>
+        </dependency>
+        <!-- Swagger UI, a web page for trying the endpoints -->
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+            <version>${springdoc.version}</version>
         </dependency>
         <!-- Health check at /actuator/health -->
         <dependency>

@@ -781,3 +781,37 @@ Results for 50 identical $1 transfers at once, 10 runs:
 - **Why:** the load tests send thousands of requests as one user. A wrong number in the settings
   still makes a test fail.
 - **Trade-off:** `RateLimitTest` starts the service once more, which takes some seconds.
+
+### 119. Swagger UI opens without a login (30 December)
+- **Choices:** behind the login; open to everyone; no web page
+- **Chosen:** open, but only the page and the API description. Every request on it needs a token
+- **Why:** the login button is on the page, so the page must open first. It shows nothing secret; the
+  code is public anyway.
+- **Trade-off:** anyone who reaches the service can read which endpoints exist.
+
+### 120. The web page has its own login client, with PKCE (30 December)
+- **Choices:** ask for the password on our page; use `bankledger-practice`; a new client
+- **Chosen:** a new client, `bankledger-web`. Keycloak asks for the password and sends back a code,
+  which the page swaps for a token. PKCE makes a stolen code useless
+- **Why:** our page never sees the password. Keycloak sends codes to one exact address only.
+- **Trade-off:** it works only at `http://localhost:8080`. Step 8 must add the real address.
+
+### 121. The API description comes from the code (30 December)
+- **Choices:** write it by hand; let springdoc 3.3.1 read it from the code
+- **Chosen:** springdoc, plus one short sentence with the role for each endpoint
+- **Why:** it cannot forget an endpoint. A test compares it with the real endpoints.
+- **Trade-off:** the sentences are written by hand and could become wrong. The input rules, such as
+  the highest amount, are not shown; a wrong value gets a clear error.
+
+### 122. `before` has no default value any more (30 December)
+- **Choices:** keep the highest possible number as the default; no default
+- **Chosen:** no default, which still means "start with the newest line"
+- **Why:** browsers cannot hold such a large number exactly, so the web page would have sent a wrong one.
+- **Trade-off:** none known; requests work as before.
+
+### 123. An existing Keycloak gets the new client by a partial import (30 December)
+- **Choices:** delete Keycloak's storage and start again; click it together; import what is missing
+- **Chosen:** import what is missing, with one command in the README
+- **Why:** the settings file is read only on the first start, and deleting the storage would lose
+  users that were added by hand.
+- **Trade-off:** one extra step for whoever already ran the project.

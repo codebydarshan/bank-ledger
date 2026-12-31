@@ -12,6 +12,7 @@ import io.github.bucket4j.TimeMeter;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.config.ObjectPostProcessor;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -28,7 +29,7 @@ import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
 /**
- * Every request needs a valid token, except the health check. Spring checks the token's
+ * Every request needs a valid token, except the health check and the Swagger UI page. Spring checks the token's
  * signature, issuer, audience and end time, using the settings in application.yaml.
  */
 @Configuration
@@ -49,6 +50,9 @@ class SecurityConfiguration {
                         // Lets an error page through; the request behind it was already checked.
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers("/actuator/health").permitAll()
+                        // The page must open before anyone can log in on it. Its requests need a token.
+                        .requestMatchers(HttpMethod.GET, "/swagger-ui.html", "/swagger-ui/**",
+                                "/v3/api-docs", "/v3/api-docs/swagger-config").permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(server -> server
                         .authenticationEntryPoint(refuse)

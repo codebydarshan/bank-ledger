@@ -151,8 +151,9 @@ class SecurityTest extends DatabaseTest {
     }
 
     @Test
-    void onlyTheHealthCheckIsPublic() {
+    void onlyTheHealthCheckAndSwaggerArePublic() {
         client.get().uri("/actuator/health").exchange().expectStatus().isOk();
+        client.get().uri("/swagger-ui/index.html").exchange().expectStatus().isOk();
         expectUnauthenticated(client.get().uri("/actuator").exchange());
         expectUnauthenticated(client.get().uri("/nothing-here").exchange());
     }

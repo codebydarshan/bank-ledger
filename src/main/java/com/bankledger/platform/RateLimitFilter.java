@@ -36,7 +36,7 @@ class RateLimitFilter extends OncePerRequestFilter {
     protected void doFilterInternal(
             HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        // Only the health check gets here without a token. A token without a user is refused later.
+        // Only the public pages get here without a token. A token without a user is refused later.
         if (SecurityContextHolder.getContext().getAuthentication() instanceof JwtAuthenticationToken user
                 && user.getName() != null) {
             var limiter = READS.contains(request.getMethod()) ? reads : changes;

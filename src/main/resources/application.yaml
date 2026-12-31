@@ -49,6 +49,14 @@ spring:
       enum:
         fail-on-numbers-for-enums: true
 
+springdoc:
+  default-produces-media-type: application/json
+  swagger-ui:
+    oauth:
+      client-id: bankledger-web
+      # Proves that whoever swaps the login code for a token also started the login.
+      use-pkce-with-authorization-code-grant: true
+
 bankledger:
   rate-limit:
     # For each user. A change is anything that is not a read, such as a payment.

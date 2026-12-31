@@ -11,6 +11,9 @@ import com.bankledger.platform.Viewer;
 import com.bankledger.posting.LedgerLine;
 import com.bankledger.posting.Movement;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -41,16 +44,18 @@ class HistoryController {
     }
 
     /** For older lines, send the ID of the last line you received as "before". */
+    @Operation(summary = "Show the history, newest first. Role: CUSTOMER (own) or ADMIN")
     @GetMapping("/api/v1/accounts/{id}/entries")
     List<EntryResponse> entries(@PathVariable UUID id, @RequestParam(defaultValue = "20") int limit,
-            @RequestParam(defaultValue = "" + Long.MAX_VALUE) long before) {
+            @Parameter(description = "For older lines: the id of the last line you received")
+            @RequestParam(required = false) Long before) {
         Viewer viewer = currentUser.requireCustomerOrAdmin();
         if (limit < 1 || limit > MAX_LIMIT) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "limit must be from 1 to " + MAX_LIMIT + ".");
         }
-        if (before < 1) {
+        if (before != null && before < 1) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "before must be the ID of an entry.");
         }
-        return service.history(viewer, id, before, limit).stream().map(EntryResponse::from).toList();
+        return service.history(viewer, id, before == null ? Long.MAX_VALUE : before, limit).stream().map(EntryResponse::from).toList();
     }
 }

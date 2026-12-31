@@ -10,12 +10,16 @@ import com.bankledger.platform.CurrentUser;
 import com.bankledger.platform.ErrorCode;
 import com.bankledger.platform.Role;
 
+import io.swagger.v3.oas.annotations.Operation;
+
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -53,7 +57,9 @@ class AccountController {
         this.currentUser = currentUser;
     }
 
+    @Operation(summary = "Open an account. Role: CUSTOMER")
     @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
     ResponseEntity<AccountResponse> open(@RequestBody OpenAccountRequest request) {
         String owner = currentUser.requireRole(Role.CUSTOMER);
         if (request.type() == null) {
@@ -64,22 +70,26 @@ class AccountController {
                 .body(AccountResponse.from(account));
     }
 
+    @Operation(summary = "List your accounts. Role: CUSTOMER")
     @GetMapping
     List<AccountResponse> list() {
         return service.listOwnedBy(currentUser.requireRole(Role.CUSTOMER)).stream().map(AccountResponse::from).toList();
     }
 
+    @Operation(summary = "Show an account. Role: CUSTOMER (own) or ADMIN")
     @GetMapping("/{id}")
     AccountResponse get(@PathVariable UUID id) {
         return AccountResponse.from(reading.get(currentUser.requireCustomerOrAdmin(), id));
     }
 
+    @Operation(summary = "Stop an account from moving money. Role: ADMIN")
     @PostMapping("/{id}/freeze")
     AccountResponse freeze(@PathVariable UUID id, @RequestBody FreezeRequest request) {
         String admin = currentUser.requireRole(Role.ADMIN);
         return AccountResponse.from(freezing.freeze(admin, id, validReason(request.reason())));
     }
 
+    @Operation(summary = "Allow a frozen account to move money again. Role: ADMIN")
     @PostMapping("/{id}/unfreeze")
     AccountResponse unfreeze(@PathVariable UUID id, @RequestBody FreezeRequest request) {
         String admin = currentUser.requireRole(Role.ADMIN);

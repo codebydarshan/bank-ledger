@@ -41,6 +41,25 @@ Every request needs a login token. The test users are `alice` and `bob` (custome
 (teller) and `adam` (admin). They share the password `KEYCLOAK_TEST_USER_PASSWORD` from `.env`.
 Tokens last 5 minutes, so these examples fetch a new one for each request.
 
+### In the browser
+
+1. Open http://localhost:8080/swagger-ui.html. Use `localhost`, not `127.0.0.1`.
+2. Click **Authorize**, leave `client_secret` empty, click **Authorize** again and log in.
+3. Open an endpoint, click **Try it out**, fill it in and click **Execute**.
+
+A payment needs a new `Idempotency-Key`, such as the output of `New-Guid` or `uuidgen`. To switch
+users, log out at http://localhost:8081/realms/bankledger/protocol/openid-connect/logout, then
+authorize again.
+
+If you started Keycloak before the browser login existed, it says "Client not found". This adds what
+is missing and changes nothing else:
+
+```
+docker compose exec keycloak bash -c '/opt/keycloak/bin/kcadm.sh create partialImport -r bankledger -s ifResourceExists=SKIP -o -f /opt/keycloak/data/import/bankledger-realm.json --no-config --server http://localhost:8080 --realm master --user keycloak-admin --password $KC_BOOTSTRAP_ADMIN_PASSWORD'
+```
+
+### In a terminal
+
 In Windows PowerShell, from the project folder, paste this once in each new window:
 
 ```powershell
@@ -116,6 +135,7 @@ The tests start their own temporary PostgreSQL in Docker and do not use your loc
 ## Known limits
 
 - Keycloak runs in practice mode with test users. This setup must not be put on the internet.
+- Swagger UI can be opened without a login. It describes the API, but every request on it needs a token.
 - Rate limits count per user, in memory. A restart resets them, and requests without a valid login
   are refused but not limited.
 - A token works until it expires, even after logging out or losing a role.
