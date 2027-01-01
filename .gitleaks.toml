@@ -1,0 +1,7 @@
+# Settings for the scan that looks for passwords and keys in the whole history.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "The placeholder in the README, not a real token"
+regexes = ['''^PASTE_TOKEN$''']

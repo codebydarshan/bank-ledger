@@ -4,21 +4,69 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    # Every Monday: new weaknesses become known even when our code does not change.
+    - cron: "17 6 * * 1"
 
-# The build only needs to read the code.
+# The jobs only need to read the code. CodeQL asks for one more permission below.
 permissions:
   contents: read
 
+# Every tool is fixed to an exact fingerprint. A version name could later point to other code.
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 21
           cache: maven
       # Compiles, then runs the tests against PostgreSQL in Docker.
       - run: ./mvnw -B -ntp verify
+      # Trivy: known weaknesses in the libraries inside the finished jar. Fails on serious ones
+      # that can be fixed by updating.
+      - name: Scan libraries
+        run: |
+          mkdir scan && cp target/*.jar scan/
+          docker run --rm -v "$PWD/scan:/scan:ro" \
+            ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            rootfs --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --no-progress --exit-code 1 /scan
+
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The whole history: a deleted password can still be read there.
+          fetch-depth: 0
+          persist-credentials: false
+      # gitleaks: passwords and keys saved by accident. Fails if it finds one, without printing it.
+      - name: Look for secrets
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" \
+            ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
+            git /repo --redact --no-banner --verbose
+
+  codeql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      # Needed to show the results on the repository's Security page.
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # CodeQL: security mistakes in our own code.
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: java-kotlin
+          build-mode: none
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7

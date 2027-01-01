@@ -132,6 +132,9 @@ storage, so changing `.env` later does not change them. The same is true for Key
 
 The tests start their own temporary PostgreSQL in Docker and do not use your local database or Keycloak.
 
+On GitHub, every push is also scanned for security mistakes in the code (CodeQL), known weaknesses in
+the libraries (Trivy) and passwords saved by accident (gitleaks).
+
 ## Known limits
 
 - Keycloak runs in practice mode with test users. This setup must not be put on the internet.

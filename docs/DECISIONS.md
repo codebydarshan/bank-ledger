@@ -842,3 +842,60 @@ with 9 measured runs per row. Each cell shows the middle result, with the lowest
 
 No request was refused as busy, and no money was lost in any run. The service, the database and the
 callers shared one laptop with 12 processor threads, so a small server may give different results.
+
+### 126. Keep 10 connections and measure again on the server (31 December)
+- **Choices:** change to 15 now; keep 10 and measure again in step 8
+- **Chosen:** keep 10
+- **Why:** 10 is fast enough for a demo, and the numbers in decision 125 come from a laptop, not from the
+  server that will run the service.
+- **Trade-off:** about 20% less speed on this laptop until then.
+
+### 127. A test guards the borders between modules (31 December)
+- **Choices:** only an agreement; split the code into separate Maven projects; a test
+- **Chosen:** a test with Spring Modulith 2.2.0
+- **Why:** an agreement is forgotten sooner or later. Separate projects are a lot of setup for a service
+  this small.
+- **Trade-off:** it checks Java code only. It does not notice when a module reads or changes another
+  module's tables with SQL.
+
+### 128. The allowed connections are a table in the test (31 December)
+- **Choices:** notes in each module's own code; one table in the test
+- **Chosen:** one table in `ModuleTest`
+- **Why:** all rules can be read in one place, and the library stays out of the running service.
+- **Trade-off:** someone can change the table together with the code. That shows clearly in the commit.
+
+### 129. Three scans run on GitHub (1 January)
+- **Choices:** no scans; one large tool on its own server; three small tools
+- **Chosen:** CodeQL for our code, Trivy for the libraries, gitleaks for secrets
+- **Why:** each looks for a different kind of problem, and none needs a server.
+- **Trade-off:** the builds do more work, and false alarms must be checked by a person.
+
+### 130. Scan tools are fixed to a fingerprint (1 January)
+- **Choices:** a version name such as `v7`; the exact fingerprint
+- **Chosen:** the fingerprint, with the version name beside it
+- **Why:** a version name can later be moved to other code. This happened to Trivy's GitHub action in
+  March 2026, and one Trivy version was harmful too.
+- **Trade-off:** updates do not arrive by themselves. Someone must raise the versions by hand.
+
+### 131. Which findings stop the build (1 January)
+- **Choices:** every finding; only serious ones that can be fixed
+- **Chosen:** any secret stops it. A library stops it if the weakness is high or critical and a fixed
+  version exists. CodeQL only reports, on the repository's Security page
+- **Why:** a red build should mean "do something now". CodeQL has one known false alarm (133), which
+  would make every build red.
+- **Trade-off:** someone must look at the Security page, and weaknesses without a fix stay unnoticed
+  in the build.
+
+### 132. The finished jar is scanned, and every Monday again (1 January)
+- **Choices:** scan `pom.xml`; scan the finished jar. Only after a push; also every week
+- **Chosen:** the jar, after each push and every Monday
+- **Why:** the jar holds exactly the libraries we ship. New weaknesses become known even when our code
+  does not change.
+- **Trade-off:** GitHub may switch off weekly runs when nothing happens in the repository for a long time.
+
+### 133. CSRF protection stays off, although CodeQL warns (1 January)
+- **Choices:** switch it on; leave it off and close the warning with a reason
+- **Chosen:** leave it off
+- **Why:** it protects logins that the browser sends by itself, such as cookies. Our token is added to
+  each request on purpose, so another website cannot use it.
+- **Trade-off:** if we ever use cookies for login, it must be switched on first.
