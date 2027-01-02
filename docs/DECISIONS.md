@@ -907,3 +907,37 @@ callers shared one laptop with 12 processor threads, so a small server may give 
   before going live.
 - **Trade-off:** readers see the weak points at once. That is acceptable while the service runs only on a
   developer's computer.
+
+### 135. A small website is part of version 1 (1 January)
+- **Choices:** go live with Swagger UI only; add a small website first
+- **Chosen:** a website with four screens: log in, my accounts, account history, send money
+- **In my words:** topping the project off with a website will help, and we are ahead of time.
+- **Trade-off:** more code to test, and going live starts a little later.
+
+### 136. Plain HTML and JavaScript, served by the service (1 January)
+- **Choices:** a framework such as React with its own build; plain files
+- **Chosen:** plain files in `src/main/resources/static`
+- **Why:** four screens do not need a framework. There is one thing to start and one address.
+- **Trade-off:** a much larger website would become hard to manage this way.
+
+### 137. Login tokens stay in the page's memory (1 January)
+- **Choices:** the browser's storage; a cookie; only memory
+- **Chosen:** only memory
+- **Why:** nothing is left behind after the page is closed, and there is no cookie that another website
+  could misuse. After a reload, Keycloak usually still knows the user, so no password is needed.
+- **Trade-off:** a reload takes a moment longer, because it goes through Keycloak again.
+
+### 138. The website may run only its own code (1 January)
+- **Choices:** no rule; a Content-Security-Policy header
+- **Chosen:** the header. Only files from our address run, and the page may talk only to our service and
+  Keycloak. Text from the service is never treated as HTML
+- **Why:** if someone managed to put code into the page, the browser would refuse to run it. In a test,
+  both injected scripts and sending data elsewhere were blocked.
+- **Trade-off:** Swagger UI cannot follow this rule, so the rule covers only the website.
+
+### 139. The website has its own login client (1 January)
+- **Choices:** share `bankledger-web` with Swagger UI; a new client
+- **Chosen:** a new client, `bankledger-site`, with PKCE and one exact return address
+- **Why:** Swagger UI can later be switched off without touching the website.
+- **Trade-off:** one more client to set up on the server. An existing Keycloak needs the import command
+  from the README once more.

@@ -41,7 +41,12 @@ Every request needs a login token. The test users are `alice` and `bob` (custome
 (teller) and `adam` (admin). They share the password `KEYCLOAK_TEST_USER_PASSWORD` from `.env`.
 Tokens last 5 minutes, so these examples fetch a new one for each request.
 
-### In the browser
+### The website
+
+Open http://localhost:8080 and log in as `alice`. Use `localhost`, not `127.0.0.1`. You can see your
+accounts and open new ones. History and sending money are being built.
+
+### All endpoints, with Swagger UI
 
 1. Open http://localhost:8080/swagger-ui.html. Use `localhost`, not `127.0.0.1`.
 2. Click **Authorize**, leave `client_secret` empty, click **Authorize** again and log in.
@@ -51,7 +56,7 @@ A payment needs a new `Idempotency-Key`, such as the output of `New-Guid` or `uu
 users, log out at http://localhost:8081/realms/bankledger/protocol/openid-connect/logout, then
 authorize again.
 
-If you started Keycloak before the browser login existed, it says "Client not found". This adds what
+If you started Keycloak with an older version of this project, it may say "Client not found". This adds what
 is missing and changes nothing else:
 
 ```

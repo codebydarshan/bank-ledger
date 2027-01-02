@@ -29,6 +29,7 @@ caller --(1)--> ledger service --(2)--> PostgreSQL
 | Stranger | Use a forged, changed or expired token | Signature, issuer, audience and end time are checked | `SecurityTest` | None known |
 | Thief | Use a stolen token | Tokens last 5 minutes | `SecurityTest` refuses expired ones | It works until it expires, even after a logout |
 | Stranger | Guess passwords | Keycloak slows down repeated wrong logins | None; a Keycloak setting | No second login step |
+| Stranger | Put harmful code into the website to steal a login | The browser runs only our own files; text is never treated as HTML; tokens are not stored | `SiteTest`, and a try in a real browser | A harmful browser extension |
 | Customer | Read or use another person's account | Owner check in one place; 404; attempts are recorded | `AccessTest` | Nobody is alerted |
 | Customer | Create money with a deposit | Only tellers deposit, never to their own account | `CashTest`, `SecurityTest` | See "Teller" |
 | Customer | Spend the same money twice | Row locks; a balance cannot go below 0 | `ConcurrencyTest` | None known |

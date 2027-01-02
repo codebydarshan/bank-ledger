@@ -1,5 +1,6 @@
 package com.bankledger.platform;
 
+import java.net.URI;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -26,10 +27,13 @@ import org.springframework.security.oauth2.server.resource.web.authentication.Be
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
+import org.springframework.security.web.header.HeaderWriter;
+import org.springframework.security.web.header.writers.DelegatingRequestMatcherHeaderWriter;
+import org.springframework.security.web.header.writers.StaticHeadersWriter;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
 /**
- * Every request needs a valid token, except the health check and the Swagger UI page. Spring checks the token's
+ * Every request needs a valid token, except the health check and the web pages. Spring checks the token's
  * signature, issuer, audience and end time, using the settings in application.yaml.
  */
 @Configuration
@@ -38,7 +42,8 @@ class SecurityConfiguration {
     @Bean
     SecurityFilterChain security(HttpSecurity http, HandlerExceptionResolver handlerExceptionResolver,
             @Value("${bankledger.rate-limit.reads-per-minute}") int readsPerMinute,
-            @Value("${bankledger.rate-limit.changes-per-minute}") int changesPerMinute) {
+            @Value("${bankledger.rate-limit.changes-per-minute}") int changesPerMinute,
+            @Value("${spring.security.oauth2.resourceserver.jwt.issuer-uri}") URI issuer) {
         // Uses the same error format as everything else.
         AuthenticationEntryPoint refuse = (request, response, error) ->
                 handlerExceptionResolver.resolveException(request, response, null,
@@ -50,8 +55,9 @@ class SecurityConfiguration {
                         // Lets an error page through; the request behind it was already checked.
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers("/actuator/health").permitAll()
-                        // The page must open before anyone can log in on it. Its requests need a token.
-                        .requestMatchers(HttpMethod.GET, "/swagger-ui.html", "/swagger-ui/**",
+                        // The pages must open before anyone can log in on them. Their requests need a token.
+                        .requestMatchers(HttpMethod.GET, "/", "/index.html", "/app/**",
+                                "/swagger-ui.html", "/swagger-ui/**",
                                 "/v3/api-docs", "/v3/api-docs/swagger-config").permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(server -> server
@@ -63,10 +69,21 @@ class SecurityConfiguration {
                         new RateLimiter(changesPerMinute, TimeMeter.SYSTEM_NANOTIME),
                         handlerExceptionResolver), AuthorizationFilter.class)
                 .exceptionHandling(errors -> errors.authenticationEntryPoint(refuse))
+                .headers(headers -> headers.addHeaderWriter(siteRules(issuer)))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 // This protects logins kept in cookies. We use none, so there is nothing to protect.
                 .csrf(AbstractHttpConfigurer::disable)
                 .build();
+    }
+
+    /** Lets the website run only its own code, and talk only to this service and Keycloak. */
+    private static HeaderWriter siteRules(URI issuer) {
+        String keycloak = issuer.getScheme() + "://" + issuer.getAuthority();
+        return new DelegatingRequestMatcherHeaderWriter(
+                request -> request.getRequestURI().equals("/") || request.getRequestURI().equals("/index.html")
+                        || request.getRequestURI().startsWith("/app/"),
+                new StaticHeadersWriter("Content-Security-Policy", "default-src 'self'; connect-src 'self' " + keycloak
+                        + "; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"));
     }
 
     /** Without this, Spring answers in its own format when the token cannot be checked. */
