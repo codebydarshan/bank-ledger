@@ -154,6 +154,7 @@ the libraries (Trivy) and passwords saved by accident (gitleaks).
 - Reconciliation runs only when an admin asks for it, and does not say which account is wrong.
 - There are no automatic backups yet.
 
-## Design decisions
+## Design and security
 
-See [docs/DECISIONS.md](docs/DECISIONS.md).
+- [docs/DECISIONS.md](docs/DECISIONS.md): every decision, with the reason and the trade-off
+- [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md): what could be attacked, and what stops it

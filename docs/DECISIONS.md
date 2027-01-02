@@ -899,3 +899,11 @@ callers shared one laptop with 12 processor threads, so a small server may give 
 - **Why:** it protects logins that the browser sends by itself, such as cookies. Our token is added to
   each request on purpose, so another website cannot use it.
 - **Trade-off:** if we ever use cookies for login, it must be switched on first.
+
+### 134. The threat model is public and names the open risks (1 January)
+- **Choices:** keep it private; publish only what is protected; publish everything
+- **Chosen:** everything, in `docs/THREAT-MODEL.md`
+- **Why:** the code is public, so hiding a gap protects nobody. An honest list shows what must be done
+  before going live.
+- **Trade-off:** readers see the weak points at once. That is acceptable while the service runs only on a
+  developer's computer.
